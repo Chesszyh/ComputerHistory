@@ -107,6 +107,11 @@ struct StatusPanel: View {
                 })
             }
             .frame(maxHeight: .infinity)
+            .overlay {
+                if model.timelineLoading {
+                    ProgressView("正在加载历史活动").controlSize(.small)
+                }
+            }
 
             Divider().opacity(0.4)
 
@@ -732,9 +737,7 @@ private struct TimelineHeading: View {
                 Text("\(model.invalidCorrections) 项归属修改的来源已变化，请撤销后重新确认。")
                     .font(DesignTokens.Typography.caption).foregroundStyle(.orange)
             }
-            if model.timelineLoading {
-                ProgressView("正在加载历史活动").controlSize(.small)
-            } else if model.timelineCount == 0 {
+            if !model.timelineLoading && model.timelineCount == 0 {
                 emptyStateView
             }
         }
@@ -1811,8 +1814,6 @@ struct ModelUsagePane: View {
                                         .font(DesignTokens.Typography.body).foregroundStyle(.secondary)
                                         .padding(.vertical, 16)
                                 }
-                            } else {
-                                ProgressView("正在加载用量").controlSize(.small)
                             }
                             if let error = model.requestError { Text(error).foregroundStyle(.red) }
                             ForEach(requestDays, id: \.self) { day in
@@ -1825,6 +1826,11 @@ struct ModelUsagePane: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 14)
                         .padding(.bottom, 14)
+                    }
+                    .overlay {
+                        if !model.usageLoaded {
+                            ProgressView("正在加载用量").controlSize(.small)
+                        }
                     }
                 }
                 .opacity(model.requestDetail == nil ? 1 : 0)
