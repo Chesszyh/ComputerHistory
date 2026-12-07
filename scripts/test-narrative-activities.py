@@ -44,11 +44,17 @@ class Model(http.server.BaseHTTPRequestHandler):
                 if not group['continuesPrevious']
             }
             content = json.dumps(dict(groups=groups, timelineTitles=timeline_titles), ensure_ascii=False)
+            if mode in ('continue_conflict', 'invalid'):
+                content = f'\n```json\n{content}\n```\n'
+            if mode == 'unclosed_fence':
+                content = f'```json\n{content}'
         elif '分组已确定' in user:
             if fail_summary and 'SYNTHETIC_B' in user:
                 self.send_response(503); self.end_headers(); return
             title = '核对合成解析。' if 'SYNTHETIC_A。' in user else '核对合成事项。'
             content = json.dumps(dict(title=title, summary='核对合成材料及其结果。'), ensure_ascii=False)
+            if mode == 'continue_conflict':
+                content = f'```\r\n{content}\r\n```'
         else:
             refs = re.findall(r'^### 来源 (S\d+)', user, re.M)
             content = '\n\n'.join(f'## [{ref}] 核对合成事项\n保留该时段的活动。' for ref in refs)
@@ -71,9 +77,11 @@ def main():
                 file=root/'memories'/f'2020-01-01T00-{minute:02d}-00Z-ABCD-10min-memory-summary.md'
                 file.write_text('---\ntitle: Synthetic\ndescription: Counts\n---\n### 本次活动\n'+activities)
                 return file
-            def generate(success=True, overwrite=False):
+            def generate(success=True, overwrite=False, error=None):
                 result=subprocess.run([binary,'narrative','--out',str(root)]+(['--overwrite'] if overwrite else []),env=env,capture_output=True,text=True,timeout=30)
                 assert (result.returncode==0)==success,result.stderr
+                if error is not None:
+                    assert error in result.stderr,result.stderr
                 return json.loads((root/'narrative.json').read_text()) if (root/'narrative.json').exists() else None
             first=memory(0,'- **修改解析**：SYNTHETIC_A。\n- **交流**：SYNTHETIC_B。')
             original=first.read_bytes()
@@ -95,8 +103,13 @@ def main():
             assert len(requests)==before, 'unchanged input caused inference'
             second=memory(10,'- **继续交流**：SYNTHETIC_B_NEXT。')
             mode='continue_conflict'; continued=generate()
+            assert len(requests)==before+2, 'fenced JSON added a model request'
+            recorded = [json.loads(p.read_text()) for p in (root/'requests').glob('*.json')]
+            fenced = [r for r in recorded if (r.get('output') or '').startswith('\n```json\n')]
+            assert len(fenced) == 1 and fenced[0]['status'] == 'success', 'recovered response lost its original output or success status'
             assert len(continued['items'])==2
             task=next(i for i in continued['items'] if second.name in i['sourceMemories'])
+            assert task['summary']=='核对合成材料及其结果。'
             assert first.name in task['sourceMemories'] and task['sourceActivities'][first.name]==[2]
             previous=next(i for i in grouped['items'] if i['sourceActivities'][first.name]==[2])
             assert task['taskID']==previous['taskID'] and task['title']==previous['title'], 'unrelated task overrode continuation'
@@ -104,7 +117,10 @@ def main():
             assert first.read_bytes()==original
             saved=(root/'narrative.json').read_bytes()
             first.write_text(first.read_text()+'\n- **查看预约**：SYNTHETIC_C。')
-            mode='invalid'; generate(success=False)
+            before=len(requests)
+            mode='unclosed_fence'; generate(success=False, error='模型输出不是完整 JSON 对象')
+            mode='invalid'; generate(success=False, error='活动归属必须按来源顺序完整认领片段')
+            assert len(requests)==before+2, 'invalid ownership reached prose generation'
             assert (root/'narrative.json').read_bytes()==saved
             mode='separate'; regenerated=generate()
             assert len({(name,n) for i in regenerated['items'] for name,ns in i['sourceActivities'].items() for n in ns})==4
@@ -175,7 +191,7 @@ def main():
                 before=len(requests);generate()
                 assert len(requests)==before+2
                 assert all('SOURCE_TAIL' in user for _,user in requests[before:]), 'full source was clipped during grouping or prose generation'
-            print('PASS: isolated ownership/prose, cached retry, continuation, revisions, failed-source isolation, recovery and full-input grouping')
+            print('PASS: fenced JSON recovery, isolated ownership/prose, cached retry, continuation, revisions, failed-source isolation, recovery and full-input grouping')
     finally:
         server.shutdown(); server.server_close()
 

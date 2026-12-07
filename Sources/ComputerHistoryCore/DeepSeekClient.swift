@@ -417,14 +417,17 @@ public struct DeepSeekClient: Sendable {
         record.finishedAt = Date()
         record.durationSeconds = ProcessInfo.processInfo.systemUptime - startedUptime
         switch completionResult {
-        case .success(let completion):
+        case .success(var completion):
             record.output = completion.text
             record.usage = completion.usage
             record.finishReason = completion.finishReason
             record.status = completion.finishReason == "length" ? "truncated" : (completion.text.isEmpty ? "empty" : "success")
             record.estimatedCost = completion.usage.flatMap { usage in pricing.map { $0.estimate(usage) } }
-            let invalidJSON = requiresJSONObject && completion.finishReason != "length"
-                && (try? JSONSerialization.jsonObject(with: Data(completion.text.utf8))) as? [String: Any] == nil
+            var invalidJSON = false
+            if requiresJSONObject && completion.finishReason != "length" {
+                completion.text = Self.unwrapJSONFence(completion.text)
+                invalidJSON = (try? JSONSerialization.jsonObject(with: Data(completion.text.utf8))) as? [String: Any] == nil
+            }
             let error = ClientError.malformedResponse("模型输出不是完整 JSON 对象")
             if invalidJSON {
                 record.status = "invalid"; record.error = String(describing: error)
@@ -445,6 +448,19 @@ public struct DeepSeekClient: Sendable {
             }
             throw error
         }
+    }
+
+    private static func unwrapJSONFence(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("```"), trimmed.hasSuffix("```"),
+              let openingEnd = trimmed.firstIndex(where: \.isNewline),
+              let closingStart = trimmed.lastIndex(where: \.isNewline),
+              openingEnd < closingStart else { return text }
+        let opening = trimmed[..<openingEnd].trimmingCharacters(in: .whitespaces).lowercased()
+        guard opening == "```" || opening == "```json",
+              trimmed[trimmed.index(after: closingStart)...].trimmingCharacters(in: .whitespaces) == "```"
+        else { return text }
+        return String(trimmed[trimmed.index(after: openingEnd)..<closingStart])
     }
 
     static func parse(_ data: Data) -> Result<Completion, Error> {
