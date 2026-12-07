@@ -1,0 +1,24 @@
+Sources/ComputerHistoryCore/DeepSeekClient.swift
+  s_09b656624bd8dc::t_c5675e4e81141c 420,426-430,453-463
+  s_09b656624bd8dc::t_818d9728976cab 464-465
+scripts/test-narrative-activities.py
+  s_09b656624bd8dc::t_96884cf0706f3b 106-108,112
+  s_09b656624bd8dc::t_627f7e08b1c5ed 47-48,109,120
+  s_09b656624bd8dc::t_d5e2ad7ad19449 49-50,56-57,80,83-84,121-123,194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "15f796becd2809013a11a51929330f696aa313ea",
+  "prompts": {},
+  "sessions": {
+    "s_09b656624bd8dc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24fab-cbfa-7c51-99c2-5f970d86eb01",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
