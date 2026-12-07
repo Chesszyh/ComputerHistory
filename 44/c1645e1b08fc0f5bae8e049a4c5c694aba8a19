@@ -1,0 +1,20 @@
+Sources/computer-history-menubar/StatusPanel.swift
+  s_09b656624bd8dc::t_d0c13521aacf2b 110-114,740,1830-1833
+  s_09b656624bd8dc::t_4df13b58ca635c 1834
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "44c1645e1b08fc0f5bae8e049a4c5c694aba8a19",
+  "prompts": {},
+  "sessions": {
+    "s_09b656624bd8dc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24fab-cbfa-7c51-99c2-5f970d86eb01",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
