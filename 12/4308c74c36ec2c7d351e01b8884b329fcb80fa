@@ -1,0 +1,38 @@
+Tests/ComputerHistoryCoreTests/AccessibilityActivationTests.swift
+  s_fe53fb6ae98393::t_59298585809f55 1-15,22,32-33,36-41,62-64,76,78-79,89-90
+  s_4d03ca6de69f29::t_823a6fdecb6f67 16-21,23-31,34-35,42-61,65-75,77,80-88
+Sources/ComputerHistoryCore/AccessibilityActivation.swift
+  s_fe53fb6ae98393::t_b66928bf17b6af 4,6-14,16-17,22,24-26,29,31-32,48-49,73-74,79-80
+  s_4d03ca6de69f29::t_9f20841b3f10e8 15,18-21,23,27-28,30,33-47
+Tests/ComputerHistoryCoreTests/ClickTargetTests.swift
+  s_fe53fb6ae98393::t_59298585809f55 1-56
+docs/collector.md
+  s_fe53fb6ae98393::t_323270ef551b4e 20
+  s_4d03ca6de69f29::t_9f20841b3f10e8 32
+Sources/ComputerHistoryCore/FrontmostApplication.swift
+  s_fe53fb6ae98393::t_b66928bf17b6af 122-134,138,143,146-147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "124308c74c36ec2c7d351e01b8884b329fcb80fa",
+  "prompts": {},
+  "sessions": {
+    "s_4d03ca6de69f29": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25674-b54c-7a12-85a5-fcce6d4e5135",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    },
+    "s_fe53fb6ae98393": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25664-2bb1-7191-9c6e-c614f6216288",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
