@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1 - 2026-12-09
+
+- Scoped document accessibility activation (`AXEnhancedUserInterface` / `AXManualAccessibility`) to Chromium/CEF and Electron apps detected via embedded macOS framework and helper layouts, skipping Flutter and standard native apps.
+- Limited clicked-element coordinate hit testing to the identified foreground application (`AXUIElementCreateApplication`) instead of system-wide queries while preserving PID, window ownership, and URL checks.
+- Accepted Markdown-fenced JSON in structured model responses.
+- Centered loading indicators in history and usage panes, kept the progress spinner beside the stop button during report generation, and constrained the summary edit text editor height with consistent Save button sizing.
+
 ## 0.6.0 - 2026-12-05
 
 - Reorganized the menu bar main panel so the timeline starts at the top with sticky day headers, moving runtime metrics, pending summary backlog status, and quick toggles into a status pill popover, with a clearer footer ("Reports / Usage / Select" plus a "More" menu).
