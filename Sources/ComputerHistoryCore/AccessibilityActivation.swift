@@ -1,8 +1,52 @@
 import AppKit
 import ApplicationServices
 
-/// Chromium and Electron expose document trees only after an accessibility client connects.
+/// Requests document accessibility from Chromium and Electron applications.
 public struct AccessibilityActivation {
+    private static let chromiumBundleIDs: Set<String> = [
+        "com.google.Chrome", "org.chromium.Chromium", "com.microsoft.edgemac",
+        "com.brave.Browser", "company.thebrowser.Browser", "com.vivaldi.Vivaldi",
+        "com.operasoftware.Opera"
+    ]
+    private static let chromiumFrameworks = [
+        "Google Chrome Framework.framework", "Chromium Framework.framework",
+        "Chromium Embedded Framework.framework"
+    ]
+    private static let chromiumCrashpadHandlers = ["chrome_crashpad_handler", "browser_crashpad_handler"]
+
+    static func activationAttribute(bundleIdentifier: String?, bundleURL: URL?) -> String? {
+        let fileManager = FileManager.default
+        let frameworksPath = bundleURL?.appendingPathComponent("Contents/Frameworks", isDirectory: true).path
+        func containsDirectory(_ name: String) -> Bool {
+            guard let frameworksPath else { return false }
+            var isDirectory: ObjCBool = false
+            return fileManager.fileExists(atPath: "\(frameworksPath)/\(name)", isDirectory: &isDirectory)
+                && isDirectory.boolValue
+        }
+
+        if containsDirectory("FlutterMacOS.framework") { return nil }
+        if containsDirectory("Electron Framework.framework") { return "AXManualAccessibility" }
+        if bundleIdentifier.map(chromiumBundleIDs.contains) == true
+            || chromiumFrameworks.contains(where: containsDirectory) {
+            return "AXEnhancedUserInterface"
+        }
+        guard let frameworksPath, let entries = try? fileManager.contentsOfDirectory(atPath: frameworksPath) else {
+            return nil
+        }
+        // Chromium packages can also contain renderer helpers, so check for crashpad first.
+        for name in entries where name.hasSuffix(".framework") {
+            let frameworkPath = "\(frameworksPath)/\(name)"
+            for handler in chromiumCrashpadHandlers {
+                if fileManager.fileExists(atPath: "\(frameworkPath)/Helpers/\(handler)")
+                    || fileManager.fileExists(atPath: "\(frameworkPath)/Versions/Current/Helpers/\(handler)") {
+                    return "AXEnhancedUserInterface"
+                }
+            }
+        }
+        return entries.contains { $0.hasSuffix("Helper (Renderer).app") && containsDirectory($0) }
+            ? "AXManualAccessibility" : nil
+    }
+
     private struct Connection {
         var launchedAt: Date?
         var checkedAt: Date
@@ -26,14 +70,14 @@ public struct AccessibilityActivation {
     mutating func prepare(pid: Int32, now: Date, access: AccessibilityRead) {
         let running = NSRunningApplication(processIdentifier: pid)
         prepare(pid: pid, launchedAt: running?.launchDate, now: now) {
+            guard let attribute = Self.activationAttribute(bundleIdentifier: running?.bundleIdentifier,
+                                                           bundleURL: running?.bundleURL) else { return true }
             let app = AXUIElementCreateApplication(pid)
             let role = AXTreeReader.copyString(app, kAXRoleAttribute, access: access)
             // Chrome can report unsupported for the enhanced setter after scheduling activation.
             // Keep requests apart: its full-document mode is enabled after a two-second debounce.
-            for attribute in ["AXEnhancedUserInterface", "AXManualAccessibility"] {
-                if AXTreeReader.copyBool(app, attribute, access: access) != true {
-                    _ = access.perform { AXUIElementSetAttributeValue(app, attribute as CFString, kCFBooleanTrue) }
-                }
+            if AXTreeReader.copyBool(app, attribute, access: access) != true {
+                _ = access.perform { AXUIElementSetAttributeValue(app, attribute as CFString, kCFBooleanTrue) }
             }
             return role != nil && access.canRead
         }

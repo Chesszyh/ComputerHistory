@@ -119,19 +119,32 @@ public enum FrontmostApplication {
 
     static func clickedElement(at point: CGPoint, for app: EventStreamApp?, window: ObservedWindow?,
                                access: AccessibilityRead) -> EventStreamAXElement? {
+        clickedElement(at: point, for: app, window: window, access: access,
+                       hitTest: AXUIElementCopyElementAtPosition,
+                       readElement: AXTreeReader.copyElement, readURL: windowURL,
+                       readTarget: { element(attributes: .init($0, access: $1)) })
+    }
+
+    static func clickedElement(at point: CGPoint, for app: EventStreamApp?, window: ObservedWindow?,
+                               access: AccessibilityRead,
+                               hitTest: (AXUIElement, Float, Float, UnsafeMutablePointer<AXUIElement?>) -> AXError,
+                               readElement: (AXUIElement, String, AccessibilityRead) -> AXUIElement?,
+                               readURL: (AXUIElement, AccessibilityRead) -> String?,
+                               readTarget: (AXUIElement, AccessibilityRead) -> EventStreamAXElement)
+        -> EventStreamAXElement? {
         guard let pid = app?.processIdentifier, let window, window.hasIdentity else { return nil }
         var hit: AXUIElement?
         let result = access.perform {
-            AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit)
+            hitTest(AXUIElementCreateApplication(pid), Float(point.x), Float(point.y), &hit)
         }
         guard result == .success, let hit else { return nil }
         var hitPID: pid_t = 0
         guard access.perform({ AXUIElementGetPid(hit, &hitPID) }) == .success, hitPID == pid,
-              let hitWindow = AXTreeReader.copyElement(hit, kAXWindowAttribute, access: access),
+              let hitWindow = readElement(hit, kAXWindowAttribute, access),
               window.owns(hitWindow, access: access) else { return nil }
         // The policy was checked against this window's address before reading the target value.
-        guard windowURL(of: hitWindow, access: access) == window.details.url, access.canRead else { return nil }
-        let target = element(attributes: .init(hit, access: access))
+        guard readURL(hitWindow, access) == window.details.url, access.canRead else { return nil }
+        let target = readTarget(hit, access)
         return access.canRead ? target : nil
     }
 
