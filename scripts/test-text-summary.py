@@ -256,8 +256,10 @@ with tempfile.TemporaryDirectory(prefix='text-summary-') as directory:
         before = len(requests)
         revised = subprocess.run([binary, 'narrative', '--out', directory], env=local_env,
                                  capture_output=True, text=True, timeout=30)
-        assert revised.returncode == 0 and len(requests) == before + 2, (revised.stderr, len(requests) - before)
-        assert 'SYNTHETIC REVISION CORRECTED' in requests[-1]['messages'][-1]['content']
+        resumed = [request['messages'][-1]['content'] for request in requests[before:]]
+        assert revised.returncode == 0 and len(resumed) == 4, (revised.stderr, len(resumed))
+        assert all('分组已确定' in material for material in resumed), 'retry discarded the recovered grouping'
+        assert sum('SYNTHETIC REVISION CORRECTED' in material for material in resumed) == 1
         refreshed = json.loads((root / 'narrative.json').read_text())
         assert unchanged_item in refreshed['items'], 'unrelated item was recomputed'
         assert len({name for item in refreshed['items'] for name in item['sourceMemories']}) == 8

@@ -216,17 +216,17 @@ public struct DeepSeekClient: Sendable {
             return response
         } catch ClientError.budgetExceeded(let message) {
             throw ClientError.budgetExceeded(message)
-        } catch {
-            if case ClientError.sleepDeferred = error { throw error }
+        } catch let primaryFailure {
+            if case ClientError.sleepDeferred = primaryFailure { throw primaryFailure }
             try powerState.check(powerRevision)
-            guard error is ClientError else { throw error }
-            let primaryError = String(describing: error)
+            guard primaryFailure is ClientError else { throw primaryFailure }
+            let primaryError = String(describing: primaryFailure)
             let rejectedPrimaryID: String?
-            if case ClientError.previouslyRejectedContext(let requestID) = error { rejectedPrimaryID = requestID }
+            if case ClientError.previouslyRejectedContext(let requestID) = primaryFailure { rejectedPrimaryID = requestID }
             else { rejectedPrimaryID = nil }
             guard let secondary = settings?.fallback else {
                 if let root, rejectedPrimaryID == nil { try ModelHealth.record(root: root, error: primaryError, usedFallback: false) }
-                throw error
+                throw primaryFailure
             }
             let config = ModelSettings(baseURL: secondary.baseURL, model: secondary.model,
                 requiresAPIKey: secondary.requiresAPIKey != false, reasoningEffort: secondary.reasoningEffort,
@@ -259,6 +259,9 @@ public struct DeepSeekClient: Sendable {
                 try powerState.check(powerRevision)
                 let message = "主模型：\(primaryError)；降级模型：\(error)"
                 if let root { try ModelHealth.record(root: root, error: message, usedFallback: true) }
+                if case ClientError.malformedResponse = primaryFailure, case ClientError.malformedResponse = error {
+                    throw ClientError.malformedResponse(message)
+                }
                 throw ClientError.transport(message)
             }
         }

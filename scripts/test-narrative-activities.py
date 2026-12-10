@@ -24,6 +24,8 @@ class Model(http.server.BaseHTTPRequestHandler):
         grouping = '只决定归属，不撰写摘要' in system
         requests.append((grouping, user))
         if grouping:
+            if mode == 'grouping_unavailable':
+                self.send_response(503); self.end_headers(); return
             refs = re.findall(r'^#### 活动 (S\d+\.A\d+)$', user, re.M)
             groups = [dict(references=[ref], continuesPrevious=False, task=None) for ref in refs]
             if mode == 'link_prior':
@@ -39,6 +41,8 @@ class Model(http.server.BaseHTTPRequestHandler):
                 groups[0].update(continuesPrevious=True, task=unrelated_task[1])
             if mode == 'invalid':
                 groups = groups[:1]
+            if mode == 'invalid_continuation':
+                groups[-1]['continuesPrevious'] = True
             timeline_titles = {
                 ref.split('.')[0]: ref for ref, group in zip(refs, groups)
                 if not group['continuesPrevious']
@@ -46,7 +50,7 @@ class Model(http.server.BaseHTTPRequestHandler):
             content = json.dumps(dict(groups=groups, timelineTitles=timeline_titles), ensure_ascii=False)
             if mode in ('continue_conflict', 'invalid'):
                 content = f'\n```json\n{content}\n```\n'
-            if mode == 'unclosed_fence':
+            if mode in ('unclosed_fence', 'unclosed_fence_with_fallback'):
                 content = f'```json\n{content}'
         elif '分组已确定' in user:
             if fail_summary and 'SYNTHETIC_B' in user:
@@ -115,13 +119,7 @@ def main():
             assert task['taskID']==previous['taskID'] and task['title']==previous['title'], 'unrelated task overrode continuation'
             assert task['isPreferredTimelineTitle'], 'continuation lost the selection for its original start'
             assert first.read_bytes()==original
-            saved=(root/'narrative.json').read_bytes()
             first.write_text(first.read_text()+'\n- **查看预约**：SYNTHETIC_C。')
-            before=len(requests)
-            mode='unclosed_fence'; generate(success=False, error='模型输出不是完整 JSON 对象')
-            mode='invalid'; generate(success=False, error='活动归属必须按来源顺序完整认领片段')
-            assert len(requests)==before+2, 'invalid ownership reached prose generation'
-            assert (root/'narrative.json').read_bytes()==saved
             mode='separate'; regenerated=generate()
             assert len({(name,n) for i in regenerated['items'] for name,ns in i['sourceActivities'].items() for n in ns})==4
             (root/'summary.json').write_text(json.dumps(dict(timelineMode='fixed10min')))
@@ -183,6 +181,48 @@ def main():
                 latest = next(item for item in interrupted['items'] if third.name in item['sourceMemories'])
                 assert latest['sourceMemories'] == [third.name], 'continuation bridged a failed source'
                 assert all('SYNTHETIC_HEALTHY' not in user for _, user in requests[before:]), 'failed task was offered as history'
+            for invalid_mode in ('invalid_continuation', 'invalid', 'unclosed_fence', 'unclosed_fence_with_fallback'):
+                with tempfile.TemporaryDirectory(prefix='narrative-invalid-grouping-') as invalid_directory:
+                    root = Path(invalid_directory); (root/'memories').mkdir()
+                    config = dict(baseURL=f'http://127.0.0.1:{server.server_port}', model='synthetic', requiresAPIKey=False)
+                    if invalid_mode == 'unclosed_fence_with_fallback':
+                        config['fallback'] = dict(baseURL=config['baseURL'], model='synthetic-fallback', requiresAPIKey=False)
+                    (root/'model.json').write_text(json.dumps(config))
+                    mode = 'separate'
+                    previous = memory(0, '- **准备资料**：SYNTHETIC_PREVIOUS。')
+                    baseline = generate()['items'][0]
+                    saved = (root/'narrative.json').read_bytes()
+                    first = memory(10, '- **修改解析**：SYNTHETIC_A。\n- **交流**：SYNTHETIC_B。')
+                    second = memory(20, '- **查看预约**：SYNTHETIC_C。')
+                    if invalid_mode == 'invalid_continuation':
+                        mode = 'grouping_unavailable'
+                        before = len(requests)
+                        generate(success=False, error='HTTP 503')
+                        assert [grouping for grouping, _ in requests[before:]] == [True]
+                        assert (root/'narrative.json').read_bytes() == saved
+                    mode = invalid_mode
+                    fail_summary = True
+                    before = len(requests)
+                    generate(success=False)
+                    assert (root/'narrative.json').read_bytes() == saved, 'a partial batch replaced the existing timeline'
+                    fail_summary = False
+                    recovered = generate()
+                    planning_calls = 2 if config.get('fallback') else 1
+                    failed_prose_calls = 2 if config.get('fallback') else 1
+                    assert [grouping for grouping, _ in requests[before:]] == (
+                        [True] * planning_calls + [False] * (3 + failed_prose_calls)), (
+                        'expected one grouping attempt, with only unfinished prose retried')
+                    assert next(i for i in recovered['items'] if previous.name in i['sourceMemories']) == baseline
+                    new_items = [i for i in recovered['items'] if previous.name not in i['sourceMemories']]
+                    assert len(new_items) == 3 and all(len(i['sourceMemories']) == 1 for i in new_items)
+                    assert sorted((name, n) for i in new_items for name, ns in i['sourceActivities'].items() for n in ns) == [
+                        (first.name, 1), (first.name, 2), (second.name, 1)]
+                    assert len({i['taskID'] for i in recovered['items']}) == 4
+                    assert all(i['title'].startswith('核对合成') and i['summary'] == '核对合成材料及其结果。'
+                               for i in new_items)
+                    before = len(requests)
+                    generate()
+                    assert len(requests) == before, 'completed fallback produced new requests'
             with tempfile.TemporaryDirectory(prefix='narrative-full-input-') as full_directory:
                 root=Path(full_directory);(root/'memories').mkdir()
                 (root/'model.json').write_text(json.dumps(dict(baseURL=f'http://127.0.0.1:{server.server_port}', model='synthetic',requiresAPIKey=False,fullInput=True)))
@@ -191,7 +231,7 @@ def main():
                 before=len(requests);generate()
                 assert len(requests)==before+2
                 assert all('SOURCE_TAIL' in user for _,user in requests[before:]), 'full source was clipped during grouping or prose generation'
-            print('PASS: fenced JSON recovery, isolated ownership/prose, cached retry, continuation, revisions, failed-source isolation, recovery and full-input grouping')
+            print('PASS: fenced JSON, invalid-grouping recovery, isolated prose, cached retry, continuation, revisions, failed-source isolation and full input')
     finally:
         server.shutdown(); server.server_close()
 

@@ -12,6 +12,14 @@ struct ActivityGrouping: Codable, Equatable {
     var groups: [Group]
     var timelineTitles: [String: String]?
 
+    static func separateFragments(in sources: [MemoryIndex.Entry]) -> Self {
+        Self(groups: sources.enumerated().flatMap { index, source in
+            ActivityFragment.fragments(in: source).map { fragment in
+                Group(references: ["S\(index + 1).A\(fragment.number)"])
+            }
+        })
+    }
+
     func items(sources: [MemoryIndex.Entry], prior: [ActivityNarrative.Item],
                tasks: [ActivityNarrative.Item]) throws -> [ActivityNarrative.Item] {
         guard !groups.isEmpty else { throw NarrativeGenerator.GenerateError.modelFailed("活动归属为空。") }
@@ -155,18 +163,36 @@ extension NarrativeGenerator {
                 usage!.totalTokens += value.totalTokens; usage!.reasoningTokens += value.reasoningTokens
             }
         }
-        if work?.input != input || work?.model != client.requestIdentity(task: "narrative-grouping") || work?.ownershipPrompt != ActivityGrouping.prompt {
-            let response = try client.complete(system: ActivityGrouping.prompt, user: input, requiresJSONObject: true,
-                recordingAt: recordingDirectory, task: "narrative-grouping", sources: sources.map(\.id))
-            guard response.finishReason != "length", let data = response.text.data(using: .utf8),
-                  let plan = try? JSONDecoder().decode(ActivityGrouping.self, from: data) else {
-                throw GenerateError.modelFailed("活动归属不是完整 JSON；已保留原总结。")
+        let groupingModel = client.requestIdentity(task: "narrative-grouping")
+        if work?.input != input || work?.model != groupingModel || work?.ownershipPrompt != ActivityGrouping.prompt {
+            let plan: ActivityGrouping
+            let items: [ActivityNarrative.Item]
+            var rejection: String?
+            do {
+                let response = try client.complete(system: ActivityGrouping.prompt, user: input, requiresJSONObject: true,
+                    recordingAt: recordingDirectory, task: "narrative-grouping", sources: sources.map(\.id))
+                addUsage(response.usage)
+                guard let proposed = try? JSONDecoder().decode(ActivityGrouping.self, from: Data(response.text.utf8)) else {
+                    throw GenerateError.modelFailed("活动归属 JSON 格式无效。")
+                }
+                items = try proposed.items(sources: sources, prior: prior, tasks: tasks)
+                plan = proposed
+            } catch {
+                switch error {
+                case GenerateError.modelFailed(let detail), DeepSeekClient.ClientError.malformedResponse(let detail):
+                    rejection = detail
+                default:
+                    throw error
+                }
+                plan = .separateFragments(in: sources)
+                items = try plan.items(sources: sources, prior: [], tasks: [])
             }
-            let items = try plan.items(sources: sources, prior: prior, tasks: tasks)
-            work = ActivityGroupingWork(input: input, writingPrompt: writingPrompt, model: client.requestIdentity(task: "narrative-grouping"),
+            work = ActivityGroupingWork(input: input, writingPrompt: writingPrompt, model: groupingModel,
                                         ownershipPrompt: ActivityGrouping.prompt, plan: plan, items: items)
             try work!.save(root: rootDirectory, day: day, batch: sources[0].id)
-            addUsage(response.usage)
+            if let rejection {
+                FileHandle.standardError.write(Data("\(day) 活动归属无效，改按来源片段独立整理：\(rejection)\n".utf8))
+            }
         }
         let summaryModel = client.requestIdentity(task: "narrative")
         if work!.writingPrompt != writingPrompt || work!.summaryModel != summaryModel {
