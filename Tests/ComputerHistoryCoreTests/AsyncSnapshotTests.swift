@@ -232,7 +232,7 @@ final class AsyncSnapshotTests: XCTestCase {
         XCTAssertEqual(try events(root).filter { $0.ax?.mode == .fullTree }.count, 1)
     }
 
-    func testFailedAXTreeClearsOCRAndNextReadStartsWithAFullTree() async throws {
+    func testFailedAXTreeAllowsOCRAndNextReadStartsWithAFullTree() async throws {
         let root = root()
         defer { try? FileManager.default.removeItem(at: root) }
         let session = CollectionSession(configuration: .init(rootDirectory: root,
@@ -246,16 +246,22 @@ final class AsyncSnapshotTests: XCTestCase {
                 read: { _, _, _ in roots }, currentContext: { checks += 1; return context }, completedAt: { time })
             try await waitFor { !session.frontmostSampleInFlight }
         }
+        try await sample(nil, at: 0.5)
+        XCTAssertNotNil(session.windowTextContext, "A failed first tree read must also schedule OCR")
         try await sample([.init(id: 1, text: "initial frame")], at: 1)
         let initialOCR = try XCTUnwrap(session.windowTextContext)
         try await sample(nil, at: 2)
-        XCTAssertNil(session.windowTextContext)
-        XCTAssertEqual(checks, 1)
+        XCTAssertEqual(session.windowTextContext, initialOCR)
+        try await sample(nil, at: 2.5)
+        XCTAssertEqual(session.windowTextContext, initialOCR, "Retries must keep the OCR cooldown and in-flight work")
+        XCTAssertEqual(checks, 4)
         XCTAssertEqual(session.totalEventsWritten, 2)
         try await sample([.init(id: 1, text: "recovered frame")], at: 3)
-        XCTAssertNotEqual(initialOCR, try XCTUnwrap(session.windowTextContext))
+        XCTAssertEqual(initialOCR, try XCTUnwrap(session.windowTextContext))
+        try await sample([.init(id: 1, text: "文本", detailText: "Value: Synthetic body")], at: 3.5)
+        XCTAssertNil(session.windowTextContext)
         try session.stop(now: start.addingTimeInterval(4))
-        XCTAssertEqual(try events(root).compactMap(\.ax?.mode), [.fullTree, .fullTree])
+        XCTAssertEqual(try events(root).compactMap(\.ax?.mode), [.fullTree, .fullTree, .diffFromPrevious])
     }
 
     func testCompletionAfterSegmentBoundaryUsesCompletionTime() async throws {

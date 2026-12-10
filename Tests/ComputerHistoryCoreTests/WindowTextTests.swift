@@ -14,6 +14,10 @@ final class WindowTextTests: XCTestCase {
 
     func testWindowTitleAloneDoesNotCountAsReadableBody() {
         XCTAssertFalse(AXTreeReader.hasReadableContent([.init(id: 1, text: "标准窗口", detailText: "Title: Music")]))
+        let window = UIElementRender(id: 1, text: "standard window", detailText: "Title: Music",
+            children: [.init(id: 2, text: "text", detailText: "Value: Music", accessibilityRole: "AXStaticText")],
+            accessibilityRole: "AXWindow")
+        XCTAssertFalse(AXTreeReader.hasReadableContent([window], windowTitle: "Music"))
         XCTAssertFalse(AXTreeReader.hasReadableContent([.init(id: 1, text: "菜单项", detailText: "ID: _recentItemRequested:")]))
         XCTAssertTrue(AXTreeReader.hasReadableContent([.init(id: 1, text: "文本", detailText: "Value: Synthetic song")]))
     }
@@ -27,6 +31,40 @@ final class WindowTextTests: XCTestCase {
         let document = UIElementRender(id: 5, text: "网页区域", children: [
             .init(id: 6, text: "文本", detailText: "Value: Synthetic document body")])
         XCTAssertTrue(AXTreeReader.hasReadableContent([shell, document]))
+    }
+
+    func testEditorControlsDoNotCountAsBody() {
+        let controls = UIElementRender(id: 1, text: "窗口", children: [
+            .init(id: 2, text: "输入框", detailText: "(settable) Title: Message Value: Draft", accessibilityRole: "AXTextArea"),
+            .init(id: 3, text: "按钮", children: [
+                .init(id: 4, text: "文本", detailText: "Value: Send")], accessibilityRole: "AXButton"),
+        ])
+        XCTAssertFalse(AXTreeReader.hasReadableContent([controls]))
+    }
+
+    func testWeChatRequiresMessageBodyInsteadOfSidebarOrAttachmentLabels() {
+        let bundleID = "com.tencent.xinWeChat"
+        let sidebar = UIElementRender(id: 1, text: "文本", detailText: "Title: Conversation with a preview")
+        let attachment = UIElementRender(id: 2, text: "文本", detailText: "Title: 图片, ID: chat_bubble_item_view")
+        XCTAssertFalse(AXTreeReader.hasReadableContent([sidebar, attachment], bundleID: bundleID))
+        let message = UIElementRender(id: 3, text: "文本", detailText: "Title: Synthetic message, ID: chat_bubble_item_view")
+        XCTAssertTrue(AXTreeReader.hasReadableContent([sidebar, attachment, message], bundleID: bundleID))
+    }
+
+    func testWindowMatchingUsesExactIDOrUniqueProcessAndBounds() {
+        let frame = CGRect(x: -800, y: 30, width: 800, height: 600)
+        let match = WindowTextReader.Candidate(id: 7, pid: 42, layer: 0, frame: frame.offsetBy(dx: 1, dy: 0), title: "Chat")
+        let overlapping = WindowTextReader.Candidate(id: 8, pid: 42, layer: 0, frame: frame, title: "Chat")
+        let elsewhere = WindowTextReader.Candidate(id: 9, pid: 42, layer: 0, frame: frame.offsetBy(dx: 20, dy: 0), title: "Chat")
+        let otherApp = WindowTextReader.Candidate(id: 10, pid: 43, layer: 0, frame: frame, title: "Chat")
+        let popup = WindowTextReader.Candidate(id: 11, pid: 42, layer: 1, frame: frame, title: "Chat")
+        let otherTitle = WindowTextReader.Candidate(id: 12, pid: 42, layer: 0, frame: frame, title: "Other")
+        let candidates = [match, elsewhere, otherApp, popup]
+        XCTAssertEqual(WindowTextReader.matchingWindow(in: candidates, pid: 42, windowID: nil, frame: frame, title: "Chat"), 7)
+        XCTAssertEqual(WindowTextReader.matchingWindow(in: candidates + [otherTitle], pid: 42, windowID: nil, frame: frame, title: "Chat"), 7)
+        XCTAssertNil(WindowTextReader.matchingWindow(in: candidates + [overlapping], pid: 42, windowID: nil, frame: frame, title: "Chat"))
+        XCTAssertNil(WindowTextReader.matchingWindow(in: candidates, pid: 42, windowID: 10, frame: frame, title: "Chat"))
+        XCTAssertEqual(WindowTextReader.matchingWindow(in: candidates, pid: 42, windowID: 9, frame: frame, title: "Chat"), 9)
     }
 
     func testActivationReconnectsAfterRelaunchAndRetriesWithoutPerFrameRequests() {
@@ -64,7 +102,7 @@ final class WindowTextTests: XCTestCase {
         XCTAssertEqual(config.windowTextDisabledApplications, ["example.editor"])
         let session = CollectionSession(configuration: .init(rootDirectory: root, config: config))
         try session.start()
-        session.updateWindowTextContext(roots: [], app: .init(bundleIdentifier: "example.editor"), window: .init(windowID: 7))
+        session.updateWindowTextContext(roots: [], context: .init(app: .init(bundleIdentifier: "example.editor"), window: .init(windowID: 7)))
         XCTAssertNil(session.windowTextContext)
         try session.stop()
     }
@@ -78,12 +116,12 @@ final class WindowTextTests: XCTestCase {
         let window = EventStreamWindow(windowID: 7)
         try session.start(now: start)
         session.recordSnapshot(roots: [], context: .init(app: app, window: window), now: start)
-        session.updateWindowTextContext(roots: [], app: app, window: window)
+        session.updateWindowTextContext(roots: [], context: .init(app: app, window: window))
         let first = try XCTUnwrap(session.windowTextContext)
         session.isPaused = true
         session.recordWindowText(.init(text: "must not persist", windowID: 7), context: first, now: start)
         session.isPaused = false
-        session.updateWindowTextContext(roots: [], app: app, window: window)
+        session.updateWindowTextContext(roots: [], context: .init(app: app, window: window))
         let resumed = try XCTUnwrap(session.windowTextContext)
         session.recordWindowText(.init(text: "stale after resume", windowID: 7), context: first, now: start)
         session.recordWindowText(.init(text: "wrong window", windowID: 8), context: resumed, now: start)
@@ -111,16 +149,16 @@ final class WindowTextTests: XCTestCase {
         let session = CollectionSession(configuration: .init(rootDirectory: root,
             policy: .init(blocklist: [.application("example.music")]), windowTextApplications: ["example.music"]))
         try session.start()
-        session.updateWindowTextContext(roots: [], app: app, window: .init(windowID: 7))
+        session.updateWindowTextContext(roots: [], context: .init(app: app, window: .init(windowID: 7)))
         XCTAssertNil(session.windowTextContext)
         try session.stop()
         let allowed = CollectionSession(configuration: .init(rootDirectory: root, windowTextApplications: ["example.music"]))
         try allowed.start()
-        allowed.updateWindowTextContext(roots: [], app: app, window: .init(windowID: 7))
+        allowed.updateWindowTextContext(roots: [], context: .init(app: app, window: .init(windowID: 7)))
         XCTAssertNotNil(allowed.windowTextContext)
-        allowed.updateWindowTextContext(roots: [.init(id: 1, text: "文本", detailText: "Value: Visible body")], app: app, window: .init(windowID: 7))
+        allowed.updateWindowTextContext(roots: [.init(id: 1, text: "文本", detailText: "Value: Visible body")], context: .init(app: app, window: .init(windowID: 7)))
         XCTAssertNil(allowed.windowTextContext)
-        allowed.updateWindowTextContext(roots: [], app: .init(bundleIdentifier: "example.other"), window: .init(windowID: 7))
+        allowed.updateWindowTextContext(roots: [], context: .init(app: .init(bundleIdentifier: "example.other"), window: .init(windowID: 7)))
         XCTAssertNil(allowed.windowTextContext)
         try allowed.stop()
     }
@@ -130,11 +168,11 @@ final class WindowTextTests: XCTestCase {
         XCTAssertNil(result)
     }
 
-    func testOCRRequiresExactWindowNumberBeforeScreenAccess() async throws {
-        let result = try await WindowTextReader.read(pid: 1, windowID: nil) {
-            XCTFail("A numberless window must not enter the screen-read path")
+    func testOCRRequiresWindowNumberOrBoundsBeforeScreenAccess() async throws {
+        let result = try await WindowTextReader.read(pid: 1, windowID: nil, isAllowed: {
+            XCTFail("A window without a number or bounds must not enter the screen-read path")
             return false
-        }
+        })
         XCTAssertNil(result)
     }
 

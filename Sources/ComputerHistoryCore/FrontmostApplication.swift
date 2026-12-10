@@ -272,5 +272,19 @@ public enum FrontmostApplication {
         return v.uint32Value
     }
 
+    static func windowFrame(_ reference: AXElementReference, access: AccessibilityRead) -> CGRect? {
+        guard let position = AXTreeReader.copyValue(reference.element, kAXPositionAttribute, access: access),
+              CFGetTypeID(position) == AXValueGetTypeID(),
+              let dimensions = AXTreeReader.copyValue(reference.element, kAXSizeAttribute, access: access),
+              CFGetTypeID(dimensions) == AXValueGetTypeID() else { return nil }
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        guard AXValueGetValue(position as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(dimensions as! AXValue, .cgSize, &size),
+              [origin.x, origin.y, size.width, size.height].allSatisfy(\.isFinite),
+              size.width > 0, size.height > 0 else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
     public static func secureInputState() -> Bool { IsSecureEventInputEnabled() }
 }

@@ -46,7 +46,7 @@ final class SecureInputTests: XCTestCase {
         let session = CollectionSession(configuration: .init(rootDirectory: root,
             windowTextApplications: ["test.editor"]), readers: fixture.readers, secureInput: { fixture.active })
         try session.start()
-        session.updateWindowTextContext(roots: [], app: fixture.app, window: fixture.window)
+        session.updateWindowTextContext(roots: [], context: .init(app: fixture.app, window: fixture.window))
         let originalOCR = try XCTUnwrap(session.windowTextContext)
         var ocrReads = 0
         func attemptReads() {
@@ -102,7 +102,7 @@ final class SecureInputTests: XCTestCase {
         let session = CollectionSession(configuration: .init(rootDirectory: root,
             windowTextApplications: ["test.editor"]), readers: readers, secureInput: { fixture.active })
         try session.start()
-        session.updateWindowTextContext(roots: [], app: fixture.app, window: fixture.window)
+        session.updateWindowTextContext(roots: [], context: .init(app: fixture.app, window: fixture.window))
         XCTAssertNil(session.pollFrontmost(debugText: true))
         XCTAssertNil(session.windowTextContext)
         XCTAssertFalse(session.frontmostSampleInFlight)

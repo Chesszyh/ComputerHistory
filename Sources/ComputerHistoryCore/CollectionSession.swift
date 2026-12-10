@@ -80,6 +80,7 @@ public final class CollectionSession {
         var prepare: (inout AccessibilityActivation, Int32, Date, AccessibilityRead) -> Void = { state, pid, now, access in
             state.prepare(pid: pid, now: now, access: access)
         }
+        var windowFrame: (AXElementReference, AccessibilityRead) -> CGRect? = FrontmostApplication.windowFrame
     }
 
     private let readers: ContentReaders
@@ -112,18 +113,20 @@ public final class CollectionSession {
     private var isRunning = false
     public struct WindowTextContext: Sendable, Equatable {
         public var app: EventStreamApp
-        public var window: EventStreamWindow?
+        public var window: EventStreamWindow { observedWindow.details }
+        public let frame: CGRect?
+        let observedWindow: ObservedWindow
         var epoch: Int
 
         public static func == (lhs: Self, rhs: Self) -> Bool {
             lhs.epoch == rhs.epoch && lhs.app.processIdentifier == rhs.app.processIdentifier
                 && lhs.app.bundleIdentifier == rhs.app.bundleIdentifier
-                && lhs.window?.windowID == rhs.window?.windowID && lhs.window?.url == rhs.window?.url
+                && lhs.observedWindow.matches(rhs.observedWindow) && lhs.frame == rhs.frame
         }
     }
     public private(set) var windowTextContext: WindowTextContext?
     private var windowTextEpoch = 0
-    private var lastWindowText: (context: WindowTextContext, text: String)?
+    private var lastWindowText: (context: WindowTextContext, text: String, windowID: UInt32)?
     private var away: AwayPeriods
     public private(set) var isSystemSleeping = false
     public var isAway: Bool { away.startedAt != nil }
@@ -322,7 +325,11 @@ public final class CollectionSession {
             guard accept(access) else { return }
             if context.hasWindowIdentity {
                 guard let tree = readers.tree(context, config.maxNodesPerSnapshot, { access.canRead }) else {
-                    invalidateAXSnapshot()
+                    if accept(access), let current = frontmostContext(), context.matches(current) {
+                        previousTree = nil
+                        lastSnapshotText = nil
+                        updateWindowTextContext(roots: [], context: current)
+                    }
                     return
                 }
                 roots = tree
@@ -331,7 +338,7 @@ public final class CollectionSession {
 
         guard accept(access) else { return }
         recordSnapshot(roots: roots, context: context, now: now, force: force)
-        updateWindowTextContext(roots: roots, app: app, window: context.window)
+        updateWindowTextContext(roots: roots, context: context)
     }
 
     struct FrontmostSnapshotContext: Sendable {
@@ -468,17 +475,19 @@ public final class CollectionSession {
             guard let self else { return }
             self.frontmostSampleInFlight = false
             guard self.canSampleContent(), self.frontmostSampleEpoch == epoch, !self.isAway else { return }
-            guard let roots else {
-                self.invalidateAXSnapshot()
-                return
-            }
             guard let current = currentContext(), context.matches(current),
                   self.canSampleContent(), self.frontmostSampleEpoch == epoch,
                   !self.config.policy.shouldSuppress(app: current.app, window: current.window) else { return }
+            guard let roots else {
+                self.previousTree = nil
+                self.lastSnapshotText = nil
+                self.updateWindowTextContext(roots: [], context: current)
+                return
+            }
             // Input events can be written while AX is reading, including after a segment boundary.
             let finishedAt = completedAt()
             self.recordSnapshot(roots: roots, context: current, now: finishedAt, force: force)
-            self.updateWindowTextContext(roots: roots, app: current.app, window: current.window)
+            self.updateWindowTextContext(roots: roots, context: current)
         }
         DispatchQueue.global(qos: .utility).async {
             let isAllowed = { monitor.refresh() == secureState }
@@ -487,13 +496,26 @@ public final class CollectionSession {
         }
     }
 
-    func updateWindowTextContext(roots: [UIElementRender], app: EventStreamApp, window: EventStreamWindow?) {
-        guard canSampleContent(), !isAway, window?.windowID != nil,
-              config.windowTextApplications.contains(app.bundleIdentifier ?? ""),
-              !config.windowTextDisabledApplications.contains(app.bundleIdentifier ?? ""),
-              !config.policy.shouldSuppress(app: app, window: window),
-              !AXTreeReader.hasReadableContent(roots) else { windowTextContext = nil; return }
-        windowTextContext = WindowTextContext(app: app, window: window, epoch: windowTextEpoch)
+    func updateWindowTextContext(roots: [UIElementRender], context: FrontmostSnapshotContext) {
+        let app = context.app
+        guard canSampleContent(), !isAway, let window = context.observedWindow, window.hasIdentity,
+              let bundleID = app.bundleIdentifier, config.windowTextApplications.contains(bundleID),
+              !config.windowTextDisabledApplications.contains(bundleID),
+              !config.policy.shouldSuppress(app: app, window: window.details),
+              !AXTreeReader.hasReadableContent(roots, bundleID: bundleID, windowTitle: window.details.title) else {
+            windowTextContext = nil
+            return
+        }
+        let frame = windowTextFrame(window)
+        guard canSampleContent(), window.details.windowID != nil || frame != nil else { windowTextContext = nil; return }
+        windowTextContext = WindowTextContext(app: app, frame: frame, observedWindow: window, epoch: windowTextEpoch)
+    }
+
+    private func windowTextFrame(_ window: ObservedWindow) -> CGRect? {
+        guard window.details.windowID == nil, let reference = window.reference else { return nil }
+        let access = contentAccess()
+        let frame = readers.windowFrame(reference, access)
+        return access.canRead ? frame : nil
     }
 
     public func recordActivityWatch(_ snapshot: ActivityWatchSnapshot, now: Date = Date()) {
@@ -523,24 +545,29 @@ public final class CollectionSession {
 
     public func acceptsWindowTextResult(_ context: WindowTextContext) -> Bool {
         guard allowsWindowTextSampling(context), let current = frontmostContext() else { return false }
-        let owner = FrontmostSnapshotContext(app: context.app, window: context.window)
-        return current.matches(owner) && context == windowTextContext
+        let owner = FrontmostSnapshotContext(app: context.app, observedWindow: context.observedWindow)
+        guard current.matches(owner), let window = current.observedWindow,
+              !config.policy.shouldSuppress(app: current.app, window: current.window) else { return false }
+        return context.frame == windowTextFrame(window) && canSampleContent() && context == windowTextContext
     }
 
     public func recordWindowText(_ result: WindowTextReader.Result, context: WindowTextContext, now: Date = Date()) {
         guard canSampleContent(), !isAway, context == windowTextContext,
               !config.policy.shouldSuppress(app: context.app, window: context.window),
               !result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        var window = context.window
+        guard window.windowID == nil || window.windowID == result.windowID else { return }
+        window.windowID = result.windowID
         let expired = writer.map { SegmentClock.isExpired($0.startedAt, now: now) } ?? false
-        if !expired, let lastWindowText, lastWindowText.context == context, lastWindowText.text == result.text { return }
-        guard let window = context.window, window.windowID == result.windowID else { return }
+        if !expired, let lastWindowText, lastWindowText.context == context, lastWindowText.text == result.text,
+           lastWindowText.windowID == result.windowID { return }
         let lines = result.text.split(separator: "\n").enumerated().map { index, text in
             "\(index) 文本 Value: \(text)"
         }
         if append(kind: .windowChanged, at: now, app: context.app, window: window,
                   mouse: nil, keyboard: nil, selection: nil,
                   ax: .init(mode: .fullTree, renderedLines: lines, source: "window_ocr")) {
-            lastWindowText = (context, result.text)
+            lastWindowText = (context, result.text, result.windowID)
         }
     }
 

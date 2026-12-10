@@ -52,6 +52,41 @@ final class WindowIdentityTests: XCTestCase {
         XCTAssertFalse(first.matches(context(101, url: nil, number: 7)))
     }
 
+    func testNumberlessOCRWritesResolvedIDAndRejectsMoveOrSameAppWindowSwitch() throws {
+        let root = root()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = context(101), second = context(102)
+        var active = first
+        var frame = CGRect(x: 100, y: 200, width: 500, height: 400)
+        var readers = CollectionSession.ContentReaders()
+        let app = app
+        readers.currentApp = { app }
+        readers.window = { _, _ in active.observedWindow }
+        readers.windowFrame = { _, _ in frame }
+        readers.tree = { _, _, _ in [] }
+        readers.prepare = { _, _, _, _ in }
+        readers.idleSeconds = { 0 }
+        let session = CollectionSession(configuration: .init(rootDirectory: root,
+            windowTextApplications: ["test.windows"]), readers: readers, secureInput: { false })
+        try session.start(now: start)
+        session.sampleFrontmost(now: start)
+        let initial = try XCTUnwrap(session.windowTextContext)
+        XCTAssertTrue(session.acceptsWindowTextResult(initial))
+        session.recordWindowText(.init(text: "Recognized synthetic window", windowID: 41), context: initial, now: start)
+        frame = frame.offsetBy(dx: 20, dy: 0)
+        XCTAssertFalse(session.acceptsWindowTextResult(initial))
+        session.sampleFrontmost(now: start)
+        let moved = try XCTUnwrap(session.windowTextContext)
+        XCTAssertTrue(session.acceptsWindowTextResult(moved))
+        active = second
+        XCTAssertFalse(session.acceptsWindowTextResult(moved))
+        session.recordWindowText(.init(text: "Stale result", windowID: 41), context: moved, now: start)
+        try session.stop(now: start)
+        let ocr = try events(root).filter { $0.ax?.source == "window_ocr" }
+        XCTAssertEqual(ocr.compactMap(\.window?.windowID), [41])
+        XCTAssertTrue(ocr.first?.ax?.text.contains("Recognized synthetic window") == true)
+    }
+
     func testUnresolvedIdentityKeepsFullFramesAndSkipsUnboundContentReads() throws {
         let root = root()
         defer { try? FileManager.default.removeItem(at: root) }

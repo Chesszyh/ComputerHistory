@@ -156,7 +156,7 @@ final class HandoffRegressionTests: XCTestCase {
         try session.start(now: start)
         let id = try XCTUnwrap(session.currentSegmentID)
         let url = root.appendingPathComponent("segments/\(id)/events.jsonl")
-        session.updateWindowTextContext(roots: [], app: app, window: .init(windowID: 1))
+        session.updateWindowTextContext(roots: [], context: .init(app: app, window: .init(windowID: 1)))
         let context = try XCTUnwrap(session.windowTextContext)
         let result = WindowTextReader.Result(text: "Synthetic OCR", windowID: 1)
         try failingWrites(at: url) { session.recordWindowText(result, context: context, now: start.addingTimeInterval(1)) }

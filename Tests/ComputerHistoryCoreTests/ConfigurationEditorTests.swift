@@ -139,7 +139,7 @@ final class ConfigurationEditorTests: XCTestCase {
         let start = Date()
         try session.start(now: start)
         session.recordSnapshot(roots: [], context: .init(app: app, window: .init(windowID: 1)), now: start)
-        session.updateWindowTextContext(roots: [], app: app, window: .init(windowID: 1))
+        session.updateWindowTextContext(roots: [], context: .init(app: app, window: .init(windowID: 1)))
         let old = try XCTUnwrap(session.windowTextContext)
         session.sampleTextInput(context: .init(app: app, window: .init(windowID: 1)), readFocused: { (.init(value: "", caret: 0), nil) }, now: start)
         session.sampleTextInput(context: .init(app: app, window: .init(windowID: 1)), readFocused: { (.init(value: "sensitive pending", caret: 17,

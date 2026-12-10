@@ -55,17 +55,35 @@ public enum AXTreeReader {
         return access.canRead ? roots : nil
     }
 
-    static func hasReadableContent(_ roots: [UIElementRender]) -> Bool {
-        func readable(_ node: UIElementRender) -> Bool {
+    static func hasReadableContent(_ roots: [UIElementRender], bundleID: String? = nil, windowTitle: String? = nil) -> Bool {
+        let requiresChatBubble = bundleID == "com.tencent.xinWeChat"
+        func readable(_ node: UIElementRender, isWindowChild: Bool = false) -> Bool {
             let role = node.accessibilityRole ?? node.text
-            // Toolbar titles and address-field values are browser controls, not document text.
-            if ["AXToolbar", "AXTabGroup", "AXMenuBar", "AXMenu", "工具栏", "标签组", "菜单栏", "菜单"].contains(role) { return false }
-            let textRole = ["AXStaticText", "AXTextArea", "AXTextField", "AXComboBox", "文本", "文本区域", "StaticText", "TextArea"].contains(role)
+            switch role {
+            case "AXToolbar", "AXTabGroup", "AXMenuBar", "AXMenu", "AXButton", "AXPopUpButton",
+                 "AXCheckBox", "AXRadioButton", "AXComboBox", "AXSearchField", "AXTextField",
+                 "工具栏", "标签组", "菜单栏", "菜单", "按钮", "Button":
+                return false
+            default: break
+            }
             let detail = node.detailText ?? ""
-            if textRole && (detail.contains("Value:") || detail.contains("Title:")) { return true }
-            return node.children.contains(where: readable)
+            if requiresChatBubble {
+                // The conversation list and message composer expose text even when the bubbles do not.
+                if detail.hasPrefix("Title: "), let marker = detail.range(of: ", ID: chat_bubble_item_view", options: .backwards) {
+                    let body = detail[detail.index(detail.startIndex, offsetBy: 7)..<marker.lowerBound]
+                    return !["图片", "动画表情", "语音", "视频", "Image", "Sticker", "Voice", "Video"].contains(body)
+                        && !body.hasPrefix("文件\n") && !body.hasPrefix("File\n")
+                }
+            } else {
+                let isStaticText = ["AXStaticText", "文本", "StaticText"].contains(role)
+                let isReadOnlyTextArea = ["AXTextArea", "文本区域", "TextArea"].contains(role) && !detail.hasPrefix("(settable")
+                if isStaticText, isWindowChild, let windowTitle,
+                   detail == "Value: \(windowTitle)" || detail == "Title: \(windowTitle)" { return false }
+                if (isStaticText || isReadOnlyTextArea) && (detail.contains("Value:") || detail.contains("Title:")) { return true }
+            }
+            return node.children.contains { readable($0, isWindowChild: role == "AXWindow") }
         }
-        return roots.contains(where: readable)
+        return roots.contains { readable($0) }
     }
 
     // MARK: - 单个元素转换

@@ -925,7 +925,7 @@ final class Shutdown {
         done = true
         tap?.stop()
         tap = nil
-        windowTextSampler.update(nil) { _, _ in }
+        windowTextSampler.cancel()
         activityWatchSampler.update(enabled: false) { _ in }
         defer { lease.release() }
         do { try session.stop() }
@@ -971,7 +971,7 @@ let collectorPower = SystemPowerObserver(queue: .main) { event in
         session.isPaused = !CollectorControl.load(root: root).recording
         session.observePower(event)
         if session.isSystemSleeping {
-            windowTextSampler.update(nil) { _, _ in }
+            windowTextSampler.cancel()
             activityWatchSampler.update(enabled: false) { _ in }
         }
     }
@@ -1035,7 +1035,7 @@ let timer = Timer.scheduledTimer(withTimeInterval: sampleInterval, repeats: true
         }
         do {
             if let updated = try configurationMonitor.poll() {
-                windowTextSampler.update(nil) { _, _ in }
+                windowTextSampler.cancel()
                 activityWatchSampler.update(enabled: false) { _ in }
                 session.applyConfiguration(updated)
                 collectorConfig = updated
@@ -1063,13 +1063,15 @@ let timer = Timer.scheduledTimer(withTimeInterval: sampleInterval, repeats: true
             guard CollectorControl.load(root: root).recording else { return }
             session.recordActivityWatch(snapshot)
         }
-        let candidate = session.windowTextContext
-        windowTextSampler.update(candidate, read: { pid, windowID in
-            guard let candidate else { return nil }
-            return try await WindowTextReader.read(pid: pid, windowID: windowID, isAllowed: {
+        windowTextSampler.update(session.windowTextContext, read: { candidate in
+            guard let pid = candidate.app.processIdentifier else { return nil }
+            return try await WindowTextReader.read(pid: pid, windowID: candidate.window.windowID,
+                                                   frame: candidate.frame, title: candidate.window.title, isAllowed: {
                 await MainActor.run {
                     CollectorControl.load(root: root).recording && session.allowsWindowTextSampling(candidate)
                 }
+            }, validateWindow: {
+                await MainActor.run { session.acceptsWindowTextResult(candidate) }
             })
         }) { context, result in
             guard CollectorControl.load(root: root).recording,
@@ -1098,7 +1100,7 @@ RunLoop.current.add(timer, forMode: .common)
 let secureInputTimer = Timer(timeInterval: 0.1, repeats: true) { _ in
     MainActor.assumeIsolated {
         if !session.canSampleContent() {
-            windowTextSampler.update(nil) { _, _ in }
+            windowTextSampler.cancel()
             activityWatchSampler.update(enabled: false) { _ in }
             lastLogged = nil
         }
