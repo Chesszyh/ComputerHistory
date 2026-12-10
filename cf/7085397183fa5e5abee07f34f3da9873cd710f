@@ -1,0 +1,23 @@
+CHANGELOG.md
+  s_1fa118f78a53e0::t_145e3f37df00d5 3-7
+CHANGELOG.zh.md
+  s_1fa118f78a53e0::t_5bbeed7821bda3 3-7
+VERSION
+  s_1fa118f78a53e0::t_3aa1ebb96e5be9 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cf7085397183fa5e5abee07f34f3da9873cd710f",
+  "prompts": {},
+  "sessions": {
+    "s_1fa118f78a53e0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25e45-243b-7002-ae65-bcd616fbed5f",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
