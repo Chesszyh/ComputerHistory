@@ -1,0 +1,54 @@
+Tests/ComputerHistoryCoreTests/AsyncSnapshotTests.swift
+  s_f8a4c55fa8d6b7::t_d68ff0b4a4b35e 249-250,254-257,260-262,264
+  s_f8a4c55fa8d6b7::t_4119964c060fe0 235
+Sources/ComputerHistoryCore/CollectionSession.swift
+  s_f8a4c55fa8d6b7::t_b32b662c52855d 505-508
+  s_f8a4c55fa8d6b7::t_72294dc0c873d6 83
+  s_f8a4c55fa8d6b7::t_a598d0cbdcd0f4 116-118,124,328-332,341,481-486,490,499-504,509-518,548-551,558-560,562-563,570
+  s_f8a4c55fa8d6b7::t_b3c53a6b3d316c 129
+Tests/ComputerHistoryCoreTests/WindowTextTests.swift
+  s_f8a4c55fa8d6b7::t_5ccf7c8eb38f2b 43,45-69,105,119,124,152,157,159,161,171-173,175
+  s_f8a4c55fa8d6b7::t_fb3689ffa9239b 17-20
+  s_f8a4c55fa8d6b7::t_c2c4bf58e58941 40-42
+  s_f8a4c55fa8d6b7::t_a21efd6c154e2e 44
+  s_f8a4c55fa8d6b7::t_ba0e0577df4428 36-39
+Tests/ComputerHistoryCoreTests/WindowIdentityTests.swift
+  s_f8a4c55fa8d6b7::t_33ef80756e4ba5 55-65,69-71,73-77,79-86,88-89
+  s_f8a4c55fa8d6b7::t_64346663eb1948 66-68,72,78,87
+Sources/ComputerHistoryCore/FrontmostApplication.swift
+  s_f8a4c55fa8d6b7::t_014d54c487bc7d 275-288
+Sources/ComputerHistoryCore/AXTreeReader.swift
+  s_f8a4c55fa8d6b7::t_e1524afd48e193 58,60,80-81,84,86
+  s_f8a4c55fa8d6b7::t_59cc4eeed57a79 59,62-68,70-79,82-83
+Sources/ComputerHistoryCore/WindowTextReader.swift
+  s_f8a4c55fa8d6b7::t_029b66fd111499 103-109,114
+  s_f8a4c55fa8d6b7::t_b1d94edf4ebd9e 22-53,58-63,68,95,111,117,121
+Sources/computer-history/main.swift
+  s_f8a4c55fa8d6b7::t_cd58db2950fbd2 974,1103
+  s_f8a4c55fa8d6b7::t_f94889bf6dfbfa 1066-1069,1073-1074
+  s_f8a4c55fa8d6b7::t_204428eef4e391 928,1038
+Tests/ComputerHistoryCoreTests/ConfigurationEditorTests.swift
+  s_f8a4c55fa8d6b7::t_c2eb8c97201ea6 142
+Tests/ComputerHistoryCoreTests/HandoffRegressionTests.swift
+  s_f8a4c55fa8d6b7::t_50559f31b02e4b 159
+Tests/ComputerHistoryCoreTests/SecureInputTests.swift
+  s_f8a4c55fa8d6b7::t_853ec0e9232bee 49,105
+docs/collector.md
+  s_f8a4c55fa8d6b7::t_fcf63d0253000a 20,34-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5b0fce2daaa7725463f7b0b0e28b38e99fd998fd",
+  "prompts": {},
+  "sessions": {
+    "s_f8a4c55fa8d6b7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a260ea-9f31-70a2-8ba3-d289c76bff2c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
