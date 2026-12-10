@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.3 - 2026-12-11
+
+- Match the focused window for local OCR by process and bounds when its accessibility window number is unavailable.
+- Keep OCR available when interface controls expose text or an accessibility tree read fails. In WeChat, conversation previews and attachment labels no longer count as message text.
+
 ## 0.6.2 - 2026-12-10
 
 - Keep the timeline moving when model-generated activity groups fail validation by summarizing the source fragments individually.
