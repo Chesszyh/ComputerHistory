@@ -99,6 +99,9 @@ with tempfile.TemporaryDirectory(prefix='report-test-') as directory:
         assert not calls
         run('report','--day','2020-01-01')
         assert len(calls)==1
+        prompt = next(m['content'] for m in calls[0]['messages'] if m['role'] == 'system')
+        assert prompt.index('“进展与产出”') < prompt.index('“待办与接续”') < prompt.index('“主要工作”')
+        assert '未发送草稿' in prompt and '首次和末次观察' in prompt
         report=root/'reports/daily/2020-01-01.json';original=report.read_bytes()
         run('report','--day','2020-01-01');assert len(calls)==1
         with (root/'.locks/report.lock').open('a') as automatic:

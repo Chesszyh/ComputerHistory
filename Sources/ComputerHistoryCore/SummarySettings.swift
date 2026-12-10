@@ -114,6 +114,8 @@ public struct SummarySettings: Codable, Sendable, Equatable {
         public var description: String { switch self { case .invalid(let message): return message } }
     }
 
+    static let readingEvidence = "页面总数描述页面内容。评论数、页数和播放量不能充当用户阅读或观看的数量。打开、滚动或看到末页时只概括所见主题；写“通读”“看完”或具体阅读数量需要用户明确说明或逐项完成的证据。"
+
     public static let activityRules = """
     内容取舍：
     - 摘要必须经过语义概括。普通聊天不要引用原句，不用“输入/编辑/扩写了某句话”交代内容；

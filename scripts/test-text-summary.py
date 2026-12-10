@@ -128,6 +128,7 @@ with tempfile.TemporaryDirectory(prefix='text-summary-') as directory:
         assert status.returncode == 0 and f'事件总数：{len(events)}' in status.stdout, status.stdout
 
         user = next(m['content'] for m in requests[0]['messages'] if m['role'] == 'user')
+        assert '页面总数描述页面内容' in user
         assert 'effective-34' in user
         assert 'fragment-0' in user and 'fragment-29' in user
         assert 'synthetic-placeholder' not in user

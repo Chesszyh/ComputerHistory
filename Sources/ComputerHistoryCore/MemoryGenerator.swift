@@ -443,6 +443,7 @@ public struct MemoryGenerator: Sendable {
                            useTextReferences: Bool = true) -> String {
         var out = ""
         out += "按下列时序观察整理任务。单个控件片段的证据类别只约束该片段。\n\n"
+        out += SummarySettings.readingEvidence + "\n\n"
         out += "## 本段时间\n"
         out += "\(iso(digest.startedAt)) 至 \(iso(digest.endedAt))，"
         out += "共 \(digest.eventCount) 条事件。\n\n"

@@ -159,7 +159,7 @@ public struct NarrativeGenerator: Sendable {
                            usedModel: false, usage: nil)
         }
 
-        let prompt = settings[.narrative]
+        let prompt = settings[.narrative] + "\n" + SummarySettings.readingEvidence
         let deletedIDs = try TimelineDeletions.load(root: rootDirectory).ids
         let sourceTimes = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.startedAt) })
         let positions = Dictionary(uniqueKeysWithValues: sources.enumerated().map { ($0.element.id, $0.offset) })
