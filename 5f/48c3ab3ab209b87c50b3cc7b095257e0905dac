@@ -1,0 +1,31 @@
+scripts/test-reports.py
+  s_1fa118f78a53e0::t_12bb7a1f0f8d62 102-104
+scripts/test-text-summary.py
+  s_1fa118f78a53e0::t_12bb7a1f0f8d62 131
+Sources/ComputerHistoryCore/ActivityReport.swift
+  s_1fa118f78a53e0::t_e2899c6d962c5e 13-15,18-22
+Sources/ComputerHistoryCore/MemoryGenerator.swift
+  s_1fa118f78a53e0::t_8b739164033ffd 446
+Sources/ComputerHistoryCore/NarrativeGenerator.swift
+  s_1fa118f78a53e0::t_ffcc0a9b82e5de 162
+Sources/ComputerHistoryCore/SummarySettings.swift
+  s_1fa118f78a53e0::t_70ec2eb7052b48 117-118
+docs/collector.md
+  s_1fa118f78a53e0::t_8d39fe8f3cc572 190-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5f48c3ab3ab209b87c50b3cc7b095257e0905dac",
+  "prompts": {},
+  "sessions": {
+    "s_1fa118f78a53e0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25e45-243b-7002-ae65-bcd616fbed5f",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
