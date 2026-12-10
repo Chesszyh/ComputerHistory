@@ -1,0 +1,30 @@
+Sources/ComputerHistoryCore/DeepSeekClient.swift
+  s_2004b836a0d5bf::t_b1882c6d0886da 219-220,222-223,225,229
+  s_2004b836a0d5bf::t_298e48561bbe4f 262-264
+Sources/ComputerHistoryCore/ActivityGrouping.swift
+  s_2004b836a0d5bf::t_03d69785189ca2 180-186,194
+  s_2004b836a0d5bf::t_1b5e4aba68bf33 15-22,166-179,187-188,190,193,195
+scripts/test-narrative-activities.py
+  s_2004b836a0d5bf::t_c1cb528729d548 27-28,53,184,187-190,197-202,210-213,234
+  s_2004b836a0d5bf::t_73f47957d37eb9 44-45,185-186,191-196,203-209,214-225
+docs/collector.md
+  s_2004b836a0d5bf::t_965a337b41767b 165,247
+scripts/test-text-summary.py
+  s_2004b836a0d5bf::t_0f87fca45e6891 259-262
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "304fe4680b47d4f39697e385d85b40f8b4859ad9",
+  "prompts": {},
+  "sessions": {
+    "s_2004b836a0d5bf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25ee4-090d-7401-8d2f-27e6bc831216",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
