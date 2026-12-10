@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2 - 2026-12-10
+
+- Keep the timeline moving when model-generated activity groups fail validation by summarizing the source fragments individually.
+- Distinguish page totals from observed reading activity in summaries. Daily reports lead with outcomes and explicit follow-ups, then describe work by topic and distinguish separate visits.
+
 ## 0.6.1 - 2026-12-09
 
 - Scoped document accessibility activation (`AXEnhancedUserInterface` / `AXManualAccessibility`) to Chromium/CEF and Electron apps detected via embedded macOS framework and helper layouts, skipping Flutter and standard native apps.
