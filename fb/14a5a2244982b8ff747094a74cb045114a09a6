@@ -1,0 +1,27 @@
+Tests/ComputerHistoryCoreTests/RetentionTests.swift
+  s_87ca1470d13b22::t_297e31fd486480 131-144
+docs/collector.md
+  s_87ca1470d13b22::t_297e31fd486480 72-73
+Sources/ComputerHistoryCore/CollectorConfig.swift
+  s_87ca1470d13b22::t_297e31fd486480 35
+Tests/ComputerHistoryCoreTests/OptimizationTests.swift
+  s_87ca1470d13b22::t_676ff5a39cd4bb 404-405
+Sources/computer-history-menubar/SettingsPane.swift
+  s_87ca1470d13b22::t_297e31fd486480 605-612
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fb14a5a2244982b8ff747094a74cb045114a09a6",
+  "prompts": {},
+  "sessions": {
+    "s_87ca1470d13b22": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a260fd-e028-74d2-8e87-9f7832c1e578",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
