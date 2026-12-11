@@ -128,6 +128,19 @@ final class RetentionTests: XCTestCase {
         let data = Data(#"{"maxNodesPerSnapshot": 77}"#.utf8)
         let cfg = try CollectorConfig.decode(from: data)
         XCTAssertEqual(cfg.maxNodesPerSnapshot, 77)
-        XCTAssertEqual(cfg.retention.maxAgeDays, 2, "未提供的字段应取默认")
+        XCTAssertEqual(cfg.retention.maxAgeDays, 14, "未提供的字段应取默认")
+    }
+
+    func testDefaultAgeRetainsRecentSegmentsAndPrunesOlderOnes() throws {
+        let root = try tempRoot(); defer { try? FileManager.default.removeItem(at: root) }
+        let outside = try makeSegment(root, "2026-10-01T00-00-00Z", bytes: 100)
+        let inside = try makeSegment(root, "2026-10-03T00-00-00Z", bytes: 100)
+        try makeSegment(root, "2026-10-16T00-00-00Z", bytes: 100)
+        let now = try Date("2026-10-16T00:00:00Z", strategy: .iso8601)
+
+        let report = SegmentPruner.prune(rootDirectory: root, retention: .init(), now: now)
+        XCTAssertEqual(report.removedSegments, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: outside.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: inside.path))
     }
 }

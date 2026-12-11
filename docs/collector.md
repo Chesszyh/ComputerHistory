@@ -69,8 +69,8 @@
 | `windowTextDisabledApplications` | 列表中取消勾选的应用标识，默认空；不识别这些应用，但保留界面条目 |
 | `activityWatchEnabled` | 是否读取本机 ActivityWatch 的当前窗口与空闲记录，默认 `false` |
 | `retention.maxTotalBytes` | 可识别段的总量目标；0 禁用容量清理 |
-| `retention.maxAgeDays` | 按目录时间戳判断的保留天数；0 禁用年龄清理 |
-| `retention.unsummarizedMaxAgeDays` | 未生成记忆或模型失败的段允许延长保留的天数；仍受容量目标约束 |
+| `retention.maxAgeDays` | 原始事件段的年龄上限，默认 14 天；0 禁用年龄清理。可在「设置 → 采集范围 → 原始记录保留」修改，容量不足时可提前清理 |
+| `retention.unsummarizedMaxAgeDays` | 启用年龄清理时，仅高于普通保留天数的值才延长未生成记忆或模型失败的段；仍受容量目标约束 |
 | `policy.defaultApplicationBehavior` | 应用默认行为：`observe` 或 `do_not_observe` |
 | `policy.defaultURLBehavior` | 网址默认行为，取值同上；默认拒绝时也拒绝浏览器缺失或无效的地址 |
 | `policy.allowlist`、`policy.blocklist` | 应用或域名规则，阻止优先 |

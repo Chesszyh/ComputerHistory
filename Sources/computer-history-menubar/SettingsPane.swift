@@ -602,6 +602,14 @@ struct SettingsTabContent: View {
                             .font(DesignTokens.Typography.caption).foregroundStyle(.secondary)
                     }
 
+                    SettingsCard("原始记录保留") {
+                        SettingsField("保留天数", text: $model.collectorDraft.maxAgeDays, placeholder: "0 表示不按天数清理", id: "collector-days")
+                        SettingsField("最大容量（MB）", text: $model.collectorDraft.maxTotalMB, placeholder: "0 表示不限制", id: "collector-capacity")
+                        SettingsField("未总结记录保留天数", text: $model.collectorDraft.unsummarizedDays, placeholder: "例如 7", id: "collector-unsummarized")
+                        Text("达到容量上限时，未满保留天数也会清理。未总结记录的天数仅在高于普通保留天数时生效。")
+                            .font(DesignTokens.Typography.caption).foregroundStyle(.secondary)
+                    }
+
                     SettingsDisclosure("网站范围") {
                         Picker("网站", selection: $model.collectorDraft.defaultDomains) {
                             Text("记录所有网站，排除名单除外").tag(ObservationPolicy.DefaultBehavior.observe)
@@ -623,14 +631,6 @@ struct SettingsTabContent: View {
                         Toggle("接入本机 ActivityWatch", isOn: $model.collectorDraft.activityWatchEnabled)
                             .accessibilityIdentifier("activitywatch-enabled")
                         Text("补充当前应用、网址与空闲状态；连接 127.0.0.1:5600，不导入旧记录。")
-                            .font(DesignTokens.Typography.caption).foregroundStyle(.secondary)
-                    }
-
-                    SettingsCard("原始记录保留") {
-                        SettingsField("最大容量（MB）", text: $model.collectorDraft.maxTotalMB, placeholder: "0 表示不限制", id: "collector-capacity")
-                        SettingsField("保留天数", text: $model.collectorDraft.maxAgeDays, placeholder: "0 表示不按天数清理", id: "collector-days")
-                        SettingsField("未总结记录保留天数", text: $model.collectorDraft.unsummarizedDays, placeholder: "例如 7", id: "collector-unsummarized")
-                        Text("新限制在下次清理时使用；不清理已经生成的总结。")
                             .font(DesignTokens.Typography.caption).foregroundStyle(.secondary)
                     }
 

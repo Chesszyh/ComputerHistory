@@ -401,7 +401,8 @@ final class OptimizationTests: XCTestCase {
         try FileManager.default.createDirectory(at: memories, withIntermediateDirectories: true)
         try "---\ngeneration: model\n---\nsummary".write(to: memories.appendingPathComponent(
             MemoryWriter.fileName(segmentID: newer.segmentID)), atomically: true, encoding: .utf8)
-        let age = SegmentPruner.prune(rootDirectory: root, retention: .init(maxTotalBytes: 0),
+        let age = SegmentPruner.prune(rootDirectory: root,
+            retention: .init(maxTotalBytes: 0, maxAgeDays: 2, unsummarizedMaxAgeDays: 7),
             now: start.addingTimeInterval(3 * 86400), activeSegmentID: active.segmentID)
         XCTAssertEqual(age.removedSegments, 1)
         XCTAssertTrue(FileManager.default.fileExists(atPath: old.directoryURL.path))

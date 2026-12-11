@@ -32,7 +32,7 @@ public struct CollectorConfig: Sendable {
         public var unsummarizedMaxAgeDays: Int
 
         public init(maxTotalBytes: Int = 2 * 1024 * 1024 * 1024,
-                    maxAgeDays: Int = 2,
+                    maxAgeDays: Int = 14,
                     unsummarizedMaxAgeDays: Int = 7) {
             self.maxTotalBytes = maxTotalBytes
             self.maxAgeDays = maxAgeDays
