@@ -1,0 +1,25 @@
+Research/BehaviorReplay/replay.py
+  s_87ca1470d13b22::t_d327e7e64cffc4 1-61,64-100,102-169,172-201
+  s_87ca1470d13b22::t_245caae2903861 62-63,101,170-171
+Research/BehaviorReplay/experiment.py
+  s_87ca1470d13b22::t_79eff34ab7f0ec 70
+  s_87ca1470d13b22::t_245caae2903861 1-69,71-123
+Research/BehaviorReplay/README.md
+  s_87ca1470d13b22::t_1c85594b24b7e0 1-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4feb2b592346b7a021591959cbd1da864066b728",
+  "prompts": {},
+  "sessions": {
+    "s_87ca1470d13b22": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a260fd-e028-74d2-8e87-9f7832c1e578",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
