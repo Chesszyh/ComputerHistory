@@ -19,31 +19,12 @@ public enum WindowTextReader {
         }
     }
 
-    struct Candidate {
-        let id: UInt32
-        let pid: Int32?
-        let layer: Int
-        let frame: CGRect
-        let title: String?
-    }
+    typealias Candidate = WindowCandidate
 
     static func matchingWindow(in candidates: [Candidate], pid: Int32, windowID: UInt32?,
                                frame: CGRect?, title: String?) -> UInt32? {
-        let eligible = candidates.filter {
-            $0.pid == pid && $0.layer == 0 && $0.frame.width >= 200 && $0.frame.height >= 150
-        }
-        if let windowID { return eligible.first { $0.id == windowID }?.id }
-        guard let frame else { return nil }
-        // AX and the window server can round frame edges differently across displays.
-        let matches = eligible.filter {
-            let candidate = $0.frame
-            return abs(candidate.minX - frame.minX) <= 2 && abs(candidate.minY - frame.minY) <= 2
-                && abs(candidate.maxX - frame.maxX) <= 2 && abs(candidate.maxY - frame.maxY) <= 2
-        }
-        if matches.count == 1 { return matches[0].id }
-        guard let title, !title.isEmpty else { return nil }
-        let titled = matches.filter { $0.title == title }
-        return titled.count == 1 ? titled[0].id : nil
+        let eligible = candidates.filter { $0.frame.width >= 200 && $0.frame.height >= 150 }
+        return Candidate.match(in: eligible, pid: pid, windowID: windowID, frame: frame, title: { title })
     }
 
     public static func read(pid: Int32, windowID: UInt32?, frame: CGRect? = nil, title: String? = nil,

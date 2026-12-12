@@ -71,7 +71,7 @@ public enum FrontmostApplication {
         guard let win = focusedWindow(pid: pid, access: access) else { return nil }
         let title = AXTreeReader.copyString(win, kAXTitleAttribute, access: access)
         let url = windowURL(of: win, access: access)
-        let id = windowID(of: win, access: access)
+        let id = windowID(of: win, pid: pid, title: title ?? "", access: access)
         guard access.canRead else { return nil }
         return ObservedWindow(details: .init(title: title ?? "", url: url, windowID: id),
                               reference: .init(element: win))
@@ -264,12 +264,54 @@ public enum FrontmostApplication {
         )
     }
 
-    /// 从窗口的 `kAXWindowNumberAttribute` 取窗口号；缺失时返回 nil。
-    static func windowID(of win: AXUIElement, access: AccessibilityRead = .init()) -> UInt32? {
-        guard let v = AXTreeReader.copyValue(win, "AXWindowNumber", access: access) as? NSNumber else {
-            return nil
-        }
-        return v.uint32Value
+    static func windowID(of win: AXUIElement, pid: Int32? = nil, title: String? = nil,
+                         access: AccessibilityRead = .init()) -> UInt32? {
+        resolveWindowID(access: access, readNumber: {
+            AXTreeReader.copyValue(win, "AXWindowNumber", access: access) as? NSNumber
+        }, readFrame: {
+            windowFrame(.init(element: win), access: access)
+        }, readPID: {
+            if let pid { return pid }
+            var owner: pid_t = 0
+            return access.perform { AXUIElementGetPid(win, &owner) } == .success ? owner : nil
+        }, readTitle: {
+            title ?? AXTreeReader.copyString(win, kAXTitleAttribute, access: access)
+        }, candidates: onScreenWindows)
+    }
+
+    static func resolveWindowID(access: AccessibilityRead, readNumber: () -> NSNumber?,
+                                readFrame: () -> CGRect?, readPID: () -> Int32?,
+                                readTitle: () -> String?, candidates: () -> [WindowCandidate]) -> UInt32? {
+        guard access.canRead else { return nil }
+        if let number = readNumber(), let id = positiveWindowNumber(number), access.canRead { return id }
+        guard access.canRead, let frame = readFrame(), WindowCandidate.validFrame(frame), access.canRead,
+              let pid = readPID(), access.canRead else { return nil }
+        let id = WindowCandidate.match(in: candidates(), pid: pid, frame: frame, title: readTitle)
+        return access.canRead ? id : nil
+    }
+
+    private static func positiveWindowNumber(_ number: NSNumber) -> UInt32? {
+        guard CFGetTypeID(number) != CFBooleanGetTypeID(),
+              let id = UInt32(exactly: number.doubleValue), id > 0 else { return nil }
+        return id
+    }
+
+    private static func onScreenWindows() -> [WindowCandidate] {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+        return windows.compactMap(windowCandidate)
+    }
+
+    static func windowCandidate(_ window: [String: Any]) -> WindowCandidate? {
+        guard let pid = window[kCGWindowOwnerPID as String] as? Int32,
+              let layer = window[kCGWindowLayer as String] as? Int,
+              let number = window[kCGWindowNumber as String] as? NSNumber,
+              let id = positiveWindowNumber(number),
+              let bounds = window[kCGWindowBounds as String] as? [String: Any],
+              let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+              WindowCandidate.validFrame(frame) else { return nil }
+        return WindowCandidate(id: id, pid: pid, layer: layer, frame: frame,
+                               title: window[kCGWindowName as String] as? String)
     }
 
     static func windowFrame(_ reference: AXElementReference, access: AccessibilityRead) -> CGRect? {

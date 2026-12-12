@@ -52,6 +52,136 @@ final class WindowIdentityTests: XCTestCase {
         XCTAssertFalse(first.matches(context(101, url: nil, number: 7)))
     }
 
+    func testAXWindowNumberIsUsedOnlyForPositiveUInt32Integers() {
+        let access = AccessibilityRead { true }
+        XCTAssertEqual(FrontmostApplication.resolveWindowID(access: access, readNumber: { NSNumber(value: UInt32.max) },
+            readFrame: { XCTFail("Valid AX number must skip the frame"); return nil },
+            readPID: { XCTFail("Valid AX number must skip the PID lookup"); return nil },
+            readTitle: { XCTFail("Valid AX number must skip the title"); return nil },
+            candidates: { XCTFail("Valid AX number must skip the window list"); return [] }), UInt32.max)
+
+        let frame = CGRect(x: 0, y: 0, width: 80, height: 50)
+        for invalid: NSNumber in [0, -1, 1.5, NSNumber(value: true), NSNumber(value: Double.nan),
+                                   NSNumber(value: UInt64(UInt32.max) + 1)] {
+            XCTAssertEqual(FrontmostApplication.resolveWindowID(access: access, readNumber: { invalid },
+                readFrame: { frame }, readPID: { 42 }, readTitle: { nil },
+                candidates: { [.init(id: 81, pid: 42, layer: 0, frame: frame, title: nil)] }), 81)
+        }
+    }
+
+    func testWindowListIsSkippedForBlockedUnavailableOrInterruptedAXReads() {
+        let frame = CGRect(x: 0, y: 0, width: 80, height: 50)
+        XCTAssertNil(FrontmostApplication.resolveWindowID(access: .init { false },
+            readNumber: { XCTFail("Blocked lookups must skip AX reads"); return 1 },
+            readFrame: { XCTFail("Blocked lookups must skip AX reads"); return frame },
+            readPID: { 42 }, readTitle: { nil }, candidates: { XCTFail("Blocked"); return [] }))
+        for unavailable in [nil, CGRect.null, CGRect(x: 0, y: 0, width: -10, height: 50)] {
+            XCTAssertNil(FrontmostApplication.resolveWindowID(access: .init { true }, readNumber: { nil },
+                readFrame: { unavailable }, readPID: { XCTFail("Frame unavailable"); return 42 },
+                readTitle: { nil }, candidates: { XCTFail("Frame unavailable"); return [] }))
+        }
+        let access = AccessibilityRead { true }
+        XCTAssertNil(FrontmostApplication.resolveWindowID(access: access, readNumber: { nil }, readFrame: {
+            _ = access.perform { .cannotComplete }
+            return frame
+        }, readPID: { XCTFail("AX communication failed"); return 42 },
+           readTitle: { nil }, candidates: { XCTFail("AX communication failed"); return [] }))
+        XCTAssertNil(FrontmostApplication.resolveWindowID(access: .init { true }, readNumber: { nil },
+            readFrame: { frame }, readPID: { nil }, readTitle: { nil },
+            candidates: { XCTFail("Missing PID"); return [] }))
+    }
+
+    func testWindowListMatchesAllFourEdgesAndFiltersIneligibleWindows() {
+        let frame = CGRect(x: -101, y: 20, width: 80, height: 50)
+        let within = CGRect(x: -99, y: 18, width: 76, height: 54)
+        let beyondFarEdge = CGRect(x: -101, y: 20, width: 82.01, height: 50)
+        let candidates: [WindowCandidate] = [
+            .init(id: 10, pid: 43, layer: 0, frame: frame, title: "Chosen"),
+            .init(id: 11, pid: 42, layer: 1, frame: frame, title: "Chosen"),
+            .init(id: 0, pid: 42, layer: 0, frame: frame, title: "Chosen"),
+            .init(id: 12, pid: 42, layer: 0, frame: .infinite, title: "Chosen"),
+            .init(id: 13, pid: 42, layer: 0, frame: beyondFarEdge, title: "Chosen"),
+            .init(id: 14, pid: 42, layer: 0, frame: within, title: nil),
+        ]
+        XCTAssertEqual(WindowCandidate.match(in: candidates, pid: 42, frame: frame,
+            title: { XCTFail("A unique geometry match requires no title"); return "Chosen" }), 14)
+        XCTAssertNil(WindowCandidate.match(in: Array(candidates.dropLast()), pid: 42, frame: frame,
+            title: { XCTFail("A title cannot replace matching geometry"); return "Chosen" }))
+    }
+
+    func testWindowListResolvesEqualFramesOnlyWithUniqueNonEmptyTitle() {
+        let frame = CGRect(x: 12, y: 20, width: 80, height: 50)
+        func resolve(_ names: [String?], title: String?) -> UInt32? {
+            let candidates = names.enumerated().map {
+                WindowCandidate(id: UInt32($0.offset + 1), pid: 42, layer: 0, frame: frame, title: $0.element)
+            }
+            return WindowCandidate.match(in: candidates, pid: 42, frame: frame, title: { title })
+        }
+        XCTAssertEqual(resolve([nil, "Chosen", "Other"], title: "Chosen"), 2)
+        XCTAssertNil(resolve([nil, nil], title: "Chosen"))
+        XCTAssertNil(resolve(["Chosen", "Chosen"], title: "Chosen"))
+        XCTAssertNil(resolve(["", nil], title: ""))
+        XCTAssertNil(resolve(["Chosen", "Other"], title: nil))
+    }
+
+    func testCoreGraphicsCandidateDecodesMetadataWithoutScreenRecordingTitle() throws {
+        let frame = CGRect(x: -70, y: 12, width: 80, height: 50)
+        let metadata: [String: Any] = [
+            kCGWindowOwnerPID as String: NSNumber(value: 42),
+            kCGWindowLayer as String: NSNumber(value: 0),
+            kCGWindowNumber as String: NSNumber(value: 81),
+            kCGWindowBounds as String: frame.dictionaryRepresentation,
+        ]
+        let candidate = try XCTUnwrap(FrontmostApplication.windowCandidate(metadata))
+        XCTAssertEqual(candidate.pid, 42)
+        XCTAssertEqual(candidate.layer, 0)
+        XCTAssertEqual(candidate.id, 81)
+        XCTAssertEqual(candidate.frame, frame)
+        XCTAssertNil(candidate.title)
+        for key in metadata.keys {
+            var incomplete = metadata
+            incomplete.removeValue(forKey: key)
+            XCTAssertNil(FrontmostApplication.windowCandidate(incomplete), key)
+        }
+        var invalidBounds = metadata
+        invalidBounds[kCGWindowBounds as String] = ["X": 0, "Y": 0, "Width": 0, "Height": 50]
+        XCTAssertNil(FrontmostApplication.windowCandidate(invalidBounds))
+    }
+
+    func testResolvedWindowNumberSurvivesClickShortcutAndConfirmedTextWrites() throws {
+        let root = root()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = app
+        let frame = CGRect(x: 12, y: 20, width: 80, height: 50)
+        var readers = CollectionSession.ContentReaders()
+        readers.currentApp = { app }
+        readers.window = { app, access in
+            let number = FrontmostApplication.resolveWindowID(access: access, readNumber: { nil },
+                readFrame: { frame }, readPID: { app.processIdentifier }, readTitle: { nil },
+                candidates: { [.init(id: 81, pid: 42, layer: 0, frame: frame, title: nil)] })
+            return .init(details: .init(title: "Synthetic editor", windowID: number))
+        }
+        readers.clickedTarget = { _, _, _, _ in .init(identifier: "editor") }
+        readers.focusedTarget = { _, _, _ in .init(identifier: "editor") }
+        let buffer = OSAllocatedUnfairLock(initialState: "Baseline")
+        readers.focusedText = { _, _, _ in
+            let value = buffer.withLock { $0 }
+            return (.init(value: value, caret: value.utf16.count, focusIdentity: 1), nil)
+        }
+        let session = CollectionSession(configuration: .init(rootDirectory: root), readers: readers, secureInput: { false })
+        try session.start(now: start)
+        session.sampleTextInput(now: start)
+        session.recordClick(button: "left", clickCount: 1, modifiers: [], location: .zero, at: start)
+        session.recordShortcut(keyEquivalent: "v", modifiers: ["command"], at: start.addingTimeInterval(1))
+        buffer.withLock { $0 += " synthetic edit" }
+        session.sampleTextInput(now: start.addingTimeInterval(1.1))
+        try session.stop(now: start.addingTimeInterval(2))
+        let written = try events(root).filter { [.mouseClick, .keyboardShortcut, .keyboardTextInput].contains($0.kind) }
+        XCTAssertEqual(written.map(\.kind), [.mouseClick, .keyboardShortcut, .keyboardTextInput])
+        XCTAssertEqual(written.map { $0.window?.windowID }, [81, 81, 81])
+        XCTAssertEqual(written.last?.keyboard?.textEvidence, .editedValue)
+    }
+
     func testNumberlessOCRWritesResolvedIDAndRejectsMoveOrSameAppWindowSwitch() throws {
         let root = root()
         defer { try? FileManager.default.removeItem(at: root) }
