@@ -1,0 +1,46 @@
+Research/BehaviorReplay/experiment.py
+  s_5c0f4bac9c704a::t_c30bddb42e80c2 345-347
+  s_5c0f4bac9c704a::t_427e9113a57173 729,815-839
+  s_5c0f4bac9c704a::t_c177539584d71e 596-728,730-814,840-841
+  s_5c0f4bac9c704a::t_51c75304ddbfe7 8,13,16,21,25,118-121,292-344,348-375
+Research/BehaviorReplay/rollup.py
+  s_5c0f4bac9c704a::t_5c1d2f5ea8e896 6,11,24-31,52,85,109
+  s_5c0f4bac9c704a::t_39b2c89146934e 14
+  s_5c0f4bac9c704a::t_4506a9bed321a9 19,83-84,86-87,89,91,93,95,110-111
+  s_5c0f4bac9c704a::t_e55c94075a5974 5,17-18,32,53-55,60,69-70,81-82,94,96-108,112-142,156,158,161-162,173-174,183,196,199,203-205,214
+Research/BehaviorReplay/baseline.py
+  s_5c0f4bac9c704a::t_2cf7449dbd20ac 65-66
+Research/BehaviorReplay/replay.py
+  s_5c0f4bac9c704a::t_78f0d6af821f42 105,107,113-119,657,713
+  s_5c0f4bac9c704a::t_8b0db1b01d54c2 9,22,192-193,200,581,602-603,609,615,632
+  s_5c0f4bac9c704a::t_19ac6836934e3e 24-25,205,208-210,213
+Research/BehaviorReplay/README.md
+  s_5c0f4bac9c704a::t_28e67226132c53 3,13,28-29,53,60-62,72,85-96,98-106,109-111
+  s_5c0f4bac9c704a::t_55832d8073cf0e 97
+Research/BehaviorReplay/semantic_review.py
+  s_5c0f4bac9c704a::t_1d1c1ff001e37a 17,21,94,191,234,240,264-265,270,273,330,332-337,339-342,346-347,387,416-418,674-677
+  s_5c0f4bac9c704a::t_632a805e0412ac 465-468,471-600,608-673,678-757,762-789,796,798-850
+  s_5c0f4bac9c704a::t_2eb1f2f82e1ebd 1-5,7-16,18-20,22-46,52-62,64-74,76,79,82-83,88-93,95-136,139-168,171-190,192-233,235-239,241-263,266,268-269,271-272,274-280,282-297,299-329,331,338,343-345,348-365,367-386,388-404,406-415,419-431,435-464
+  s_5c0f4bac9c704a::t_c6de3aa9db8981 50-51,169-170,267,281,298,405
+  s_5c0f4bac9c704a::t_37c6c8cd234138 75,77,84-85,432-434,790-795,797
+  s_5c0f4bac9c704a::t_e47d350ee787d8 78,80-81,86-87,469-470
+  s_5c0f4bac9c704a::t_84a5d4290a4425 6,602
+  s_5c0f4bac9c704a::t_7df9b1659dca53 47-49,63,601,603-607,758-761
+  s_5c0f4bac9c704a::t_55d8d6857b00b3 137-138,366
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3bb241d010f8ecf1ae2ebf8a3f3ddc31c82e1116",
+  "prompts": {},
+  "sessions": {
+    "s_5c0f4bac9c704a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26815-1303-7d32-b7f9-d160ef4cdc1e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
