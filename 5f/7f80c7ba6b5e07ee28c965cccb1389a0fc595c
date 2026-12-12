@@ -1,0 +1,58 @@
+Sources/ComputerHistoryCore/CollectorConfig.swift
+  s_31c4073a7f8b8a::t_f9a588251de44a 169
+docs/collector.md
+  s_31c4073a7f8b8a::t_0543477f55ec24 13,109-110,148-157,230
+Tests/ComputerHistoryCoreTests/BehaviorRollupTests.swift
+  s_31c4073a7f8b8a::t_3c1c833ead02a9 84-86
+  s_31c4073a7f8b8a::t_f6aef80eb57ade 223-249
+  s_31c4073a7f8b8a::t_28e6a5db95b0fd 1-83,87-222,250-302
+Sources/ComputerHistoryCore/BehaviorRollupFeatures.swift
+  s_31c4073a7f8b8a::t_047ef3007e92d7 10-13,317-318,322,343-344,355,393-397,399,402,405,408
+  s_31c4073a7f8b8a::t_3d7b9a425f64a7 1-9,14-71,91-305,307-316,319-321,323-342,345-354,356-392,398,400-401,403-404,406-407,409-417
+  s_31c4073a7f8b8a::t_d5cc4da5b909ec 72-90,306
+Sources/ComputerHistoryCore/BehaviorRollup.swift
+  s_31c4073a7f8b8a::t_9d141d00fea4f6 1-18,20-103,105-107,109-113,119-129,131-132,134-139,142-148,150-151,153,160-162,168-172,174-176,178-180,182-192,194,198-200,204-210,212-213,216,225,228-229,231-235,240-378,385-386,388,392-394,399,403-416,418-419,421-425,431,438,456-457,482-483,486,488-490
+  s_31c4073a7f8b8a::t_d5cc4da5b909ec 163,165
+  s_31c4073a7f8b8a::t_90803c6f8f0e1b 379-384,387,389-391,395-398,400-402,417,420,426-430,432-437,439-455,458-481,484-485,487
+  s_31c4073a7f8b8a::t_dbb028bdbebe13 19,104,108,114-118,130,133,140-141,149,152,154-159,164,166-167,173,177,181,193,195-197,201-203,211,214-215,217-224,226-227,230,236-239
+Sources/computer-history/main.swift
+  s_31c4073a7f8b8a::t_4329ec25746aee 26-27,57,117,122-132,652-653,657,719-722,747-754
+  s_31c4073a7f8b8a::t_3c1c833ead02a9 118-121
+Sources/ComputerHistoryCore/EventArchive.swift
+  s_31c4073a7f8b8a::t_43d2c599067846 13,16-18,20-29
+  s_31c4073a7f8b8a::t_d5cc4da5b909ec 19
+  s_31c4073a7f8b8a::t_81f94090353b6f 72-89
+  s_31c4073a7f8b8a::t_09ae3cfef1b0a0 90-91
+scripts/test-integration.py
+  s_31c4073a7f8b8a::t_3c1c833ead02a9 11
+Sources/ComputerHistoryCore/CollectionSession.swift
+  s_31c4073a7f8b8a::t_de7ee2f9e8da33 131,244,1026,1029
+  s_31c4073a7f8b8a::t_d5cc4da5b909ec 1035,1037
+scripts/test-reports.py
+  s_31c4073a7f8b8a::t_3c1c833ead02a9 222,228
+Sources/ComputerHistoryCore/SegmentPruner.swift
+  s_31c4073a7f8b8a::t_d5cc4da5b909ec 148
+  s_31c4073a7f8b8a::t_854893ad207860 25-32,114-115
+CONTRIBUTING.md
+  s_31c4073a7f8b8a::t_76ac3b68c1841a 119-120
+docs/privacy.md
+  s_31c4073a7f8b8a::t_ccc0cedb54a6c5 19,41-43
+scripts/test-behavior-rollup.py
+  s_31c4073a7f8b8a::t_31fcb365b53857 1-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5f7f80c7ba6b5e07ee28c965cccb1389a0fc595c",
+  "prompts": {},
+  "sessions": {
+    "s_31c4073a7f8b8a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a267fc-1bf0-7523-8713-c1d5a02c5b44",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
