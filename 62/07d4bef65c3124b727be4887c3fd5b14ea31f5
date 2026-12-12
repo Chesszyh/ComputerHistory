@@ -1,0 +1,58 @@
+Research/BehaviorReplay/baseline.py
+  s_e6590a1ce0b4ce::t_abf436d31143d9 74-80
+  s_e6590a1ce0b4ce::t_0592725a16a4fd 1-73,81-184
+Research/BehaviorReplay/rollup.py
+  s_e6590a1ce0b4ce::t_0592725a16a4fd 1-29,36-165
+  s_e6590a1ce0b4ce::t_ab60c2fe85d89a 30-35
+Research/BehaviorReplay/experiment.py
+  s_e6590a1ce0b4ce::t_e3edee487c9e8d 230
+  s_e6590a1ce0b4ce::t_fa2d36afd8c417 163-173,175,199-200
+  s_e6590a1ce0b4ce::t_26171ea81616c1 416
+  s_e6590a1ce0b4ce::t_c37e1049293b58 21,267-280,282,473-484
+  s_e6590a1ce0b4ce::t_59bfda3b67c1b8 2,4-5,7-8,11-12,14,17-20,23-25,28-29,32-86,89-162,174,176-198,201-207,209-210,213-229,231-266,281,283-415,417-472,485-501,505
+  s_e6590a1ce0b4ce::t_63c0ffdc2aae53 208,211-212
+Research/BehaviorReplay/replay.py
+  s_e6590a1ce0b4ce::t_7e3ff29d4a664a 2,5,7,9,11,19,21-24,29-40,43-80,82-88,91-211,213-230,233-256,274-310,317-318,322-325,330-359,361-392,394-395,397-405,407-409,415-416,418-426,431-462,464-474,476-489,491-497,500-545,551-582,585-594,600-604,606-607,609-653,656-658,663-668,670-673,690-714,718-723,729-730,732-738
+  s_e6590a1ce0b4ce::t_9196732ad6e3f6 360,428-430,662,715-717
+  s_e6590a1ce0b4ce::t_c493ff2ed3da75 583-584
+  s_e6590a1ce0b4ce::t_880304fe0c9d9e 396,411-414,546-550,605,608,674-683,688-689
+  s_e6590a1ce0b4ce::t_a6654e6400a001 257-273,311-316,319-321,326-329,393,595-599,654-655,659-661
+  s_e6590a1ce0b4ce::t_f52822c4a3f5a1 6,417,684-687
+Research/BehaviorReplay/README.md
+  s_e6590a1ce0b4ce::t_7e6cca1a0ed62e 1,5-7,11-34,36-40,42-49,52-73,75,77-80,82,84,86-90
+  s_e6590a1ce0b4ce::t_77ce365e8422c4 3
+  s_e6590a1ce0b4ce::t_3436d520d7ac17 35
+  s_e6590a1ce0b4ce::t_85d9d430879cbb 41
+  s_9b8fe2dfeb02c0::t_8c6a101138a35f 4
+Research/BehaviorReplay/outcomes.py
+  s_e6590a1ce0b4ce::t_ee4f078683c17f 57-59,112,115-116,119-120,129-132,144,153-155,157,246,253,260-262,267,482-483,505-508,522-523,603,605-612,615
+  s_e6590a1ce0b4ce::t_55087ab401f9e4 1-6,8-56,60-94,98-111,113-114,117-118,121-128,133-143,145-152,156,158-245,247-252,254-259,263-266,268-473
+  s_e6590a1ce0b4ce::t_83c6634f994429 7
+  s_e6590a1ce0b4ce::t_f7702f315eefd8 95-97,686-688
+  s_e6590a1ce0b4ce::t_515c4514de8d6e 474-481,484-504,509-521,524-602,604,613-614,616-685,689-730,732-739,741-765
+  s_e6590a1ce0b4ce::t_ec82f7e8161418 731,740
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6207d4bef65c3124b727be4887c3fd5b14ea31f5",
+  "prompts": {},
+  "sessions": {
+    "s_9b8fe2dfeb02c0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a267f2-088d-7a91-abd3-692f51282185",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    },
+    "s_e6590a1ce0b4ce": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a267e0-5f14-7062-8871-0dfff125498d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
