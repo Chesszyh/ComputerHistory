@@ -1,0 +1,31 @@
+Sources/ComputerHistoryCore/WindowCandidate.swift
+  s_31c4073a7f8b8a::t_ee5e00c42c0bbe 1-30
+Sources/ComputerHistoryCore/WindowTextReader.swift
+  s_31c4073a7f8b8a::t_1b54b6ca02f98f 22,26-27
+Sources/ComputerHistoryCore/FrontmostApplication.swift
+  s_31c4073a7f8b8a::t_ee5e00c42c0bbe 74,267-286,288-301
+  s_31c4073a7f8b8a::t_307a03d07373ed 302-314
+  s_31c4073a7f8b8a::t_3c1c833ead02a9 287
+Tests/ComputerHistoryCoreTests/WindowIdentityTests.swift
+  s_31c4073a7f8b8a::t_66e7d33aab11c0 158,160
+  s_31c4073a7f8b8a::t_68d0c436119f6c 55-126,151-157,159,161-184
+  s_31c4073a7f8b8a::t_307a03d07373ed 127-150
+docs/collector.md
+  s_31c4073a7f8b8a::t_9b4e8845c01b7a 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "112ed0392ab57f92d69456d696c3ab55f774adea",
+  "prompts": {},
+  "sessions": {
+    "s_31c4073a7f8b8a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a267fc-1bf0-7523-8713-c1d5a02c5b44",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
