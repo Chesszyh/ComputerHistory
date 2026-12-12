@@ -10,12 +10,23 @@ public enum EventArchive {
 
     static func withReader<T>(at requested: URL, consumesEntireFile: Bool = true,
                               _ body: (FileHandle) throws -> T) throws -> T {
-        let url = FileManager.default.fileExists(atPath: requested.path)
+        var url = FileManager.default.fileExists(atPath: requested.path)
             ? requested : eventsURL(in: requested.deletingLastPathComponent())
         if url.pathExtension != "gz" {
-            let handle = try FileHandle(forReadingFrom: url)
-            defer { try? handle.close() }
-            return try body(handle)
+            let handle: FileHandle?
+            do { handle = try FileHandle(forReadingFrom: url) }
+            catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+                // Compression may replace the plain file with a gzip between lookup and open.
+                let replacement = eventsURL(in: url.deletingLastPathComponent())
+                guard replacement.pathExtension == "gz", FileManager.default.fileExists(atPath: replacement.path)
+                else { throw error }
+                url = replacement
+                handle = nil
+            }
+            if let handle {
+                defer { try? handle.close() }
+                return try body(handle)
+            }
         }
         let process = Process(), pipe = Pipe(), errors = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/gzip")
@@ -55,6 +66,26 @@ public enum EventArchive {
                 line.append(data)
             }
             return try? EventStreamJSON.makeDecoder().decode(EventStreamRecord.self, from: line)
+        }
+    }
+
+    static func forEachLine(in handle: FileHandle,
+                            _ consume: (Data, Int, Bool) throws -> Void) throws {
+        var remainder = Data()
+        var lineNumber = 0
+        while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
+            var start = chunk.startIndex
+            while let newline = chunk[start...].firstIndex(of: 10) {
+                remainder.append(chunk[start..<newline])
+                lineNumber += 1
+                try autoreleasepool { try consume(remainder, lineNumber, true) }
+                remainder.removeAll(keepingCapacity: true)
+                start = newline + 1
+            }
+            remainder.append(chunk[start...])
+        }
+        if !remainder.isEmpty {
+            try autoreleasepool { try consume(remainder, lineNumber + 1, false) }
         }
     }
 

@@ -23,6 +23,8 @@ func usage() {
                                 [--granularity 10min]
                                             把已封口的段写成记忆文件
       computer-history segments             列出可生成记忆的段
+      computer-history behavior-rollup [--out <目录>]
+                                            在本地追加已封口段和离开时段的行为统计
       computer-history narrative [--limit N] [--day <yyyy-MM-dd> | --recent] [--print] [--overwrite] [--wait-lock]
                                             把记忆归纳成前端叙述条目
       computer-history report [--kind daily|weekly] [--day yyyy-MM-dd] [--no-model] [--overwrite] [--wait-lock] [--print]
@@ -52,6 +54,7 @@ func usage() {
     请求输入、输出、用量与估算费用保存在 requests/，可在菜单栏查看。
     --no-model 禁止生成任务调用模型，适用于全部生成入口。
     supervise 在新段封口后生成记忆；日报和备份使用独立队列。--memorize-interval 0 关闭定时生成（仍接受手动请求）。
+    行为归档使用独立后台任务，可在关闭总结或模型时运行。
     """)
 }
 
@@ -109,6 +112,22 @@ do {
 } catch {
     warn("无法监看监督进程：\(error)")
     exit(1)
+}
+
+if args.first == "behavior-rollup" {
+    if flags.contains("--out"), value(of: "--out").map({ !$0.isEmpty && !$0.hasPrefix("--") }) != true {
+        warn("用法：computer-history behavior-rollup [--out <目录>]")
+        exit(1)
+    }
+    var rollup = BehaviorRollup(root: outputRoot())
+    do {
+        let result = try rollup.append()
+        print("行为归档：新增封口段 \(result.sealedSegmentsAppended) 个，已归档跳过 \(result.archivedSegmentsSkipped) 个，离开日记录新增或更新 \(result.awayDaysAppended) 条。")
+        exit(0)
+    } catch {
+        warn("行为归档失败：\(error.localizedDescription)")
+        exit(1)
+    }
 }
 
 if flags.contains("permissions") {
@@ -630,10 +649,12 @@ if flags.contains("supervise") {
     var memoryCountAtLaunch = 0
     var pendingBackground: [GenerationTask] = []
     var runningBackground: (child: CollectorSupervisor.Child, label: String)?
+    var rollup = BehaviorRollup(root: root)
+    var runningRollup: CollectorSupervisor.Child?
 
     func finish(_ code: Int32) -> Never {
         child?.requestStop()
-        let workers = [running?.child, runningBackground?.child].compactMap { $0 }
+        let workers = [running?.child, runningBackground?.child, runningRollup].compactMap { $0 }
         for worker in workers { worker.requestStop() }
         var status = code
         if let child { status = CollectorSupervisor.runToCompletion(pid: child.pid) }
@@ -695,6 +716,10 @@ if flags.contains("supervise") {
                 print(code == 0 ? "生成任务完成：\(current.label)" : "生成任务失败：\(current.label)（退出码 \(code)），请检查日志。")
                 runningBackground = nil
             }
+            if let current = runningRollup, let code = CollectorSupervisor.reap(current.pid) {
+                print(code == 0 ? "生成任务完成：行为归档" : "生成任务失败：行为归档（退出码 \(code)），请检查日志。")
+                runningRollup = nil
+            }
             guard generationPower.canGenerate, !stopRequest.wait(for: 0) else { return }
             if runningBackground == nil, !pendingBackground.isEmpty {
                 let task = pendingBackground.removeFirst()
@@ -719,6 +744,14 @@ if flags.contains("supervise") {
             // ③ 到点或收到手动请求时排队新一轮生成。上一轮未跑完时不重复排队。
             let control = CollectorControl.load(root: root)
             let sealed = Set(backlog.completedSegmentIDs())
+            if runningRollup == nil {
+                do {
+                    if try rollup.hasPendingSegments(sealed) {
+                        runningRollup = spawn(["behavior-rollup", "--out", root.path])
+                        if runningRollup != nil { print("生成任务启动：行为归档") }
+                    }
+                } catch { warn("无法检查行为归档：\(error.localizedDescription)") }
+            }
             if !sealed.subtracting(observedSegments).isEmpty, memorizeInterval > 0 { nextMemorize = Date() }
             observedSegments = sealed
             if completedRealtime, control.summarizing, (memorizeInterval > 0 || backgroundRequested),

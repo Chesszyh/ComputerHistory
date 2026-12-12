@@ -22,6 +22,14 @@ public enum SegmentPruner {
         activeSegmentID: String? = nil,
         fileManager: FileManager = .default
     ) -> PruneReport {
+        var rollup = BehaviorRollup(root: rootDirectory)
+        return prune(rootDirectory: rootDirectory, retention: retention, now: now,
+                     activeSegmentID: activeSegmentID, fileManager: fileManager, rollup: &rollup)
+    }
+
+    static func prune(rootDirectory: URL, retention: CollectorConfig.Retention, now: Date,
+                      activeSegmentID: String?, fileManager: FileManager = .default,
+                      rollup: inout BehaviorRollup) -> PruneReport {
         var report = PruneReport()
         let segmentsDir = rootDirectory.appendingPathComponent("segments")
         let entries: [URL]
@@ -103,6 +111,8 @@ public enum SegmentPruner {
 
         func remove(_ url: URL) {
             guard let bytes = sizes[url], attempted.insert(url).inserted else { return }
+            do { try rollup.preserveBeforePruning(url, now: now) }
+            catch { noteFailure(url, operation: .behaviorRollup, error: error) }
             do {
                 try fileManager.removeItem(at: url)
                 removed.insert(url)
@@ -135,7 +145,7 @@ public enum SegmentPruner {
             }
         }
 
-        if report.failures.isEmpty {
+        if report.failures.allSatisfy({ $0.operation == .behaviorRollup }) {
             report.remainingBytes = total
             return report
         }

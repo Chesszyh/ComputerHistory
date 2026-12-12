@@ -219,11 +219,13 @@ os.execv(os.environ['REPORT_TEST_GIT'],[os.environ['REPORT_TEST_GIT']]+args)
         env['REPORT_TEST_PUBLIC']='1';run('backup',ok=False)
         assert not (bare/'refs/heads/master').exists()
         del env['REPORT_TEST_PUBLIC']
+        (root/'behavior-rollup.jsonl').write_text('{"schema_version":1,"type":"away","date":"2020-01-01","status":"missing","periods":[]}\n')
         run('backup')
         status=json.loads((root/'backup-status.json').read_text());assert status['commit']
         files=subprocess.check_output([realgit,'--git-dir',str(bare),'ls-tree','-r','--name-only','HEAD'],text=True).splitlines()
         assert files and all(f.startswith(('archive/activities/','archive/daily/','archive/weekly/')) for f in files)
         assert not any('requests' in f or 'config' in f or 'work/' in f for f in files)
+        assert all('behavior-rollup.jsonl' not in f for f in files)
         count=trace.read_text();run('backup','--automatic');assert trace.read_text()==count
         memory('2020-01-03','new backup source')
         env['REPORT_TEST_PUSH_FAIL']='1';run('backup',ok=False)

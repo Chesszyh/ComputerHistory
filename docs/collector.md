@@ -10,6 +10,7 @@
 | `CollectionSession`、`TextInputTracker` | 编排采样、应用策略、归属文本变化 |
 | `UIElementRenderTree`、`UIElementRenderDifference` | 渲染界面树和差分，超预算时回退整树 |
 | `SegmentWriter`、`SegmentPruner` | 保存事件、封口元数据、清理旧段 |
+| `BehaviorRollup` | 将封口段与离开时段追加到本地行为归档 |
 | `CollectorProcessLease`、`CollectorSupervisor` | 实例锁、进程身份校验、崩溃重启 |
 | `MemoryGenerator`、`NarrativeGenerator` | 生成记忆和时间线叙述；可选调用模型 |
 
@@ -105,6 +106,8 @@
     events.jsonl         # 活动段
     events.jsonl.gz      # 已归档段，与上者择一读取
     metadata.json
+  away.json              # 锁屏、休眠与长时间无操作
+  behavior-rollup.jsonl  # 独立保留的行为统计与离开时段
   memories/*.md
   narrative.json
   timeline-edits.json    # 时间线标题、内容与任务名称覆盖
@@ -141,6 +144,16 @@ JSONL（逐行 JSON）事件逐条追加。新写入的事件、段元数据、�
 删除失败不会计为成功，也不会扣除其占用。统计不完整时暂停容量清理；能识别的超龄目录仍可能被清理。失败详情写入日志。
 
 监督进程在脱离启动时轮转过大的日志，运行时定期检查并限制日志长度。直接运行 `collect` 没有相同的周期日志上限机制。段保留策略不清理记忆、叙述及其他派生数据，详见[隐私文档](privacy.md)。
+
+## 本地行为归档
+
+```bash
+computer-history behavior-rollup [--out <目录>]
+```
+
+从含结束时间的封口段流式读取 JSONL 或 gzip 事件，结合 `away.json` 增量写入 `behavior-rollup.jsonl`。命令打印新增封口段、已归档跳过段及新增或更新的离开日记录数。封口段按段标识去重，旧的未封口或不可读标记可在段封口后补写。每行保存归档时采用的系统时区，切换时区后仍可向同一文件追加。时间偏移以微秒为单位，日期按记录的时区划分。残缺尾行会在追加前修复，归档完整行损坏或读取、写入失败均返回非零退出码。原始事件含坏行时，归档保留可读事件的统计并标记缺损，命令仍会报告错误。
+
+监督在启动时补齐尚未归档的封口段，正常运行时在有新段且电源状态允许时启动独立的行为归档任务。关闭总结、使用 `--no-model` 或关闭总结定时周期时仍可自动归档。失败后仍未归档的段可随下一批新段、重启监督或手动运行命令重试。原始段清理会先尝试归档即将删除的封口段，失败写入日志并继续清理。归档文件独立于原始段的保留天数和容量目标。字段与外发范围见[隐私说明](privacy.md#数据保存与删除)。
 
 ## 摘要的含义
 
@@ -214,7 +227,7 @@ computer-history backup                                       # 手动上传
 computer-history backup --disable                             # 关闭自动和手动上传
 ```
 
-启用后监督进程每天首次备份成功后跳过当天后续自动任务；失败后下一周期重试。手动“立即备份”读取已保存的设置。上传前检查仓库为私有，使用独立本地副本，只提交 `archive/activities`、`archive/daily`、`archive/weekly` 下的 Markdown。预览、原始事件、完整记忆文件、配置、请求台账、日志和分批缓存不上传。备份更新不传播本地清理造成的删除，不强制推送；远端分叉会报错。成功状态需在推送后核对远端提交。`backup-status.json` 和备份设置页显示最近成功时间或错误。导出目录和备份不受事件段清理策略管理。
+启用后监督进程每天首次备份成功后跳过当天后续自动任务；失败后下一周期重试。手动“立即备份”读取已保存的设置。上传前检查仓库为私有，使用独立本地副本，只提交 `archive/activities`、`archive/daily`、`archive/weekly` 下的 Markdown。预览、原始事件、行为归档、完整记忆文件、配置、请求台账、日志和分批缓存不上传。备份更新不传播本地清理造成的删除，不强制推送；远端分叉会报错。成功状态需在推送后核对远端提交。`backup-status.json` 和备份设置页显示最近成功时间或错误。导出目录和备份不受事件段清理策略管理。
 
 ## 菜单栏读取
 

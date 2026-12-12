@@ -116,6 +116,8 @@ bash scripts/test-menubar-panel.sh scripts/test-menubar-reports.swift
 
 `test-reports.py` 使用本地模拟模型和临时 Git 远端，验证日报／周报、分批续跑、失败保留、导出范围及私有备份的启停、失败和远端提交确认。
 
+`test-behavior-rollup.py` 使用临时事件段验证并发追加、尾行修复、损坏退出码，以及关闭模型或暂停总结时的监督调度。可独立运行 `python3 scripts/test-behavior-rollup.py <测试用 CLI>`。
+
 `test-model-fallback.py` 使用本地模拟接口验证模板按任务选择模型、共享端点鉴权、按次降级、超时和失败提示状态；`test-scheduling.py` 验证新段不等待定时周期，且日报请求阻塞时实时总结仍能完成。合成测试通过 `COMPUTER_HISTORY_NOTIFICATIONS=0` 禁用真实系统通知。
 
 辅助功能连接与正文识别的单元回归包含应用重启、启动尚未完成、工具栏误判和 OCR 开关。可在图形会话中额外启动独立 Chrome 配置及合成网页，连续重启两次验证正文，不关闭现有浏览器实例：

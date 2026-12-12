@@ -166,6 +166,7 @@ public struct PruneReport: Sendable {
             case list = "读取目录"
             case measure = "统计字节"
             case remove = "删除目录"
+            case behaviorRollup = "清理前行为归档"
         }
         public let directory: URL
         public let operation: Operation

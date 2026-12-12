@@ -128,6 +128,7 @@ public final class CollectionSession {
     private var windowTextEpoch = 0
     private var lastWindowText: (context: WindowTextContext, text: String, windowID: UInt32)?
     private var away: AwayPeriods
+    private var behaviorRollup: BehaviorRollup
     public private(set) var isSystemSleeping = false
     public var isAway: Bool { away.startedAt != nil }
 
@@ -240,6 +241,7 @@ public final class CollectionSession {
         self.readers = readers
         self.secureInput = SecureInputMonitor(read: secureInput)
         self.away = AwayPeriods.load(root: configuration.rootDirectory)
+        self.behaviorRollup = BehaviorRollup(root: configuration.rootDirectory)
         self.isSystemSleeping = away.systemSleep == true
     }
 
@@ -1021,16 +1023,18 @@ public final class CollectionSession {
 
         // 借轮转时机清理旧段：后台长跑时轮转每 10 分钟一次，足够及时，
         // 又不必额外起定时器。清理失败不影响采集。
+        if behaviorRollup.zone != .current { behaviorRollup = BehaviorRollup(root: config.rootDirectory) }
         let report = SegmentPruner.prune(rootDirectory: config.rootDirectory,
                                         retention: config.retention, now: now,
-                                        activeSegmentID: w.segmentID)
+                                        activeSegmentID: w.segmentID, rollup: &behaviorRollup)
         if report.removedWithoutSummary > 0 {
             FileHandle.standardError.write("保留上限已淘汰 \(report.removedWithoutSummary) 个未完成总结的段。\n".data(using: .utf8)!)
         }
         lastPruneReport = report.removedSegments > 0 || !report.failures.isEmpty ? report : nil
         for failure in report.failures {
+            let label = failure.operation == .behaviorRollup ? "清理前行为归档警告" : "清理失败（\(failure.operation.rawValue)）"
             FileHandle.standardError.write(
-                "清理失败（\(failure.operation.rawValue)）：\(failure.directory.path)：\(failure.message)\n".data(using: .utf8)!)
+                "\(label)：\(failure.directory.path)：\(failure.message)\n".data(using: .utf8)!)
         }
     }
 }
