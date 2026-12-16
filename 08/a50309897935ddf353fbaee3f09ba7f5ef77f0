@@ -1,0 +1,33 @@
+Sources/ComputerHistoryCore/TimelineEdits.swift
+  s_456e0f6dd5c06d::t_3eff4cadefffd0 15,18-29,53-55
+Sources/ComputerHistoryCore/TimelineLayout.swift
+  s_456e0f6dd5c06d::t_68a7fc01dc90da 5-17,47-48,59
+Sources/ComputerHistoryCore/TraySnapshotLoader.swift
+  s_456e0f6dd5c06d::t_681d9f6691d64f 25
+Sources/computer-history-menubar/StatusModel.swift
+  s_456e0f6dd5c06d::t_f81961c60ffb65 1598-1607
+Sources/computer-history-menubar/StatusPanel.swift
+  s_456e0f6dd5c06d::t_212fbf35cf2e42 919-922,1148,1179-1182,2298
+Tests/ComputerHistoryCoreTests/TimelineLayoutTests.swift
+  s_456e0f6dd5c06d::t_89d2568a213cfe 12-48
+docs/collector.md
+  s_456e0f6dd5c06d::t_256342961c61f6 113,174
+scripts/test-menubar-settings.swift
+  s_456e0f6dd5c06d::t_ef85e7c7b3c648 437-457
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "08a50309897935ddf353fbaee3f09ba7f5ef77f0",
+  "prompts": {},
+  "sessions": {
+    "s_456e0f6dd5c06d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e02-8d6f-70d2-9f74-daf9458b3941",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
