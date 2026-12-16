@@ -1,0 +1,22 @@
+Sources/ComputerHistoryCore/ActivityEvidence.swift
+  s_42c95f3237bf16::t_272468afe51611 121-133,178-213
+  s_42c95f3237bf16::t_b586cabbcec76f 214-215
+Tests/ComputerHistoryCoreTests/SummaryQualityTests.swift
+  s_42c95f3237bf16::t_1c00d7e2c1d457 7-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "06067f03aef336520b291fc67d420aaebcdc1972",
+  "prompts": {},
+  "sessions": {
+    "s_42c95f3237bf16": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2785c-0676-71c3-b5bd-1994f230ac8c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
