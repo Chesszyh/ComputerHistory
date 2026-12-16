@@ -354,6 +354,24 @@ struct SettingsRegression {
         precondition(items.count == 2 && model.canEditSummary(items[0]))
         model.editSummary(items[0]); settle()
         precondition(model.editingSummary != nil)
+        func bodyEditor(_ view: NSView) -> NSTextView? {
+            if let text = view as? NSTextView, !text.isFieldEditor { return text }
+            return view.subviews.lazy.compactMap(bodyEditor).first
+        }
+        let editor = bodyEditor(panel)!
+        precondition(window.makeFirstResponder(editor))
+        editor.setSelectedRange(NSRange(location: 2, length: 0))
+        editor.insertText("新", replacementRange: editor.selectedRange())
+        model.refreshAll()
+        settle()
+        precondition(editor.selectedRange().location == 3 && model.editedSummary == editor.string)
+        editor.setMarkedText("pin", selectedRange: NSRange(location: 3, length: 0), replacementRange: editor.selectedRange())
+        model.refreshAll()
+        settle()
+        precondition(editor.hasMarkedText() && editor.markedRange().location == 3)
+        editor.insertText("拼", replacementRange: editor.markedRange())
+        settle()
+        precondition(editor.selectedRange().location == 4 && model.editedSummary.hasPrefix("核对新拼"))
         model.editedTitle = ""; model.saveSummaryEdit()
         precondition(model.editError != nil && model.editingSummary != nil)
         model.editedTitle = "校对报告"; model.editedSummary = "补全合成报告的缺失章节。"

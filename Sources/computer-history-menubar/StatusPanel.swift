@@ -2237,6 +2237,42 @@ struct TrashRecordCard: View {
     }
 }
 
+private struct SummaryBodyEditor: NSViewRepresentable {
+    @Binding var text: String
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        @Binding var text: String
+
+        init(_ text: Binding<String>) { _text = text }
+
+        func textDidChange(_ notification: Notification) {
+            guard let editor = notification.object as? NSTextView else { return }
+            text = editor.string
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator($text) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        let editor = scroll.documentView as! NSTextView
+        editor.isRichText = false
+        editor.allowsUndo = true
+        editor.font = .systemFont(ofSize: 12)
+        editor.textContainerInset = NSSize(width: 2, height: 4)
+        editor.string = text
+        editor.delegate = context.coordinator
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        // 面板定时刷新时重设 string 会重置选区，也会打断输入法组词。
+        guard let editor = scroll.documentView as? NSTextView,
+              !editor.hasMarkedText(), editor.string != text else { return }
+        editor.string = text
+    }
+}
+
 struct SummaryEditPane: View {
     @ObservedObject var model: StatusModel
     var body: some View {
@@ -2246,7 +2282,7 @@ struct SummaryEditPane: View {
                 TextField("摘要标题", text: $model.editedTitle).textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("summary-edit-title")
                 Text("内容").font(DesignTokens.Typography.footnote).foregroundStyle(.secondary)
-                TextEditor(text: $model.editedSummary).font(DesignTokens.Typography.body)
+                SummaryBodyEditor(text: $model.editedSummary)
                     .frame(minHeight: 120, maxHeight: .infinity)
                     .padding(4).background(Color.primary.opacity(0.035))
                     .clipShape(RoundedRectangle(cornerRadius: 6))
