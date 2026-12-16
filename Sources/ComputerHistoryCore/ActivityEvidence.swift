@@ -118,6 +118,19 @@ public enum ActivityEvidence {
                     ax.source == "window_ocr" && value.hasPrefix("Value: ") ? String(value.dropFirst(7)) : value
                 }
                 selectedNodes = nodes
+                if app.bundleIdentifier == "com.tencent.qq" {
+                    let qq = qqEvidence(ax)
+                    if let title = qq.title { facts.append("会话标题：" + title) }
+                    if let recipient = qq.recipient {
+                        facts.append("QQ 提示：我戳了戳「" + recipient + "」")
+                        priority = 2
+                    }
+                }
+                // 同一窗口的联系人列表常已出现过人名。短更新整条去重，避免只剩消息或动作。
+                if chatBundles.contains(app.bundleIdentifier ?? ""), nodes.count > 1,
+                   nodes.reduce(0, { $0 + $1.utf8.count }) <= 480 {
+                    selectedNodes = [nodes.joined(separator: "；")]
+                }
                 if !selectedNodes.isEmpty { hasContent = true }
                 else if ax.mode == .fullTree, nodes.isEmpty {
                     facts.append("仅记录到应用或窗口，未读取到有效正文")
@@ -160,6 +173,44 @@ public enum ActivityEvidence {
             }.joined()
         }
         return compactMaterial(observations, budget: characterBudget)
+    }
+
+    private static let chatBundles: Set<String> = [
+        "com.tencent.qq", "com.tencent.xinWeChat", "com.tdesktop.Telegram", "net.whatsapp.WhatsApp"
+    ]
+
+    private static func qqEvidence(_ ax: EventStreamAXTree) -> (title: String?, recipient: String?) {
+        guard ax.source == nil, ax.text.contains("在线状态") || ax.text.contains("我戳了戳") else { return (nil, nil) }
+        let continuations = Set(ax.continuationLineIndices ?? [])
+        var button: (depth: Int, name: String)?
+        var title: String?
+        var pokeDepth: Int?
+        for (index, raw) in AXTextParser.rawLines(ax.text).enumerated() {
+            guard !continuations.contains(index),
+                  case let .element(marker, depth, .some, role, detail) = AXTextParser.parseLine(String(raw), mode: ax.mode),
+                  marker != "-" else {
+                pokeDepth = nil
+                button = nil
+                continue
+            }
+            let value = detail ?? ""
+            if depth == pokeDepth, marker == "+", role == "文本", value.hasPrefix("Value: ") {
+                let name = String(value.dropFirst("Value: ".count))
+                if !name.isEmpty { return (title, name) }
+            }
+            pokeDepth = marker == "+" && role == "文本" && value == "Value: 我戳了戳" ? depth : nil
+            // 私聊标题按钮与在线状态同级，名称中的表情可能另有子节点。
+            if let previous = button, depth <= previous.depth {
+                if depth == previous.depth, role == "按钮", value.hasPrefix("Description: 在线状态") {
+                    title = previous.name
+                }
+                button = nil
+            }
+            if role == "按钮", value.hasPrefix("Description: "), !value.hasPrefix("Description: 在线状态") {
+                button = (depth, String(value.dropFirst("Description: ".count)))
+            }
+        }
+        return (title, nil)
     }
 
     private static func compactMaterial(_ observations: [Observation], budget: Int) -> String {

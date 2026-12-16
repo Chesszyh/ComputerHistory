@@ -4,6 +4,44 @@ import XCTest
 final class SummaryQualityTests: XCTestCase {
     private let app = EventStreamApp(name: "Chrome", bundleIdentifier: "com.google.Chrome")
 
+    func testChatUpdateKeepsPreviouslyVisibleNameWithNewText() {
+        for bundle in ["com.tencent.qq", "com.tencent.xinWeChat", "com.tdesktop.Telegram", "net.whatsapp.WhatsApp"] {
+            let app = EventStreamApp(bundleIdentifier: bundle)
+            let events = [
+                EventStreamRecord(id: 1, timestamp: Date(), kind: .windowChanged, app: app,
+                    ax: .init(mode: .fullTree, text: "1 文本 Value: 甲\n2 文本 Value: 乙")),
+                EventStreamRecord(id: 2, timestamp: Date(), kind: .windowChanged, app: app,
+                    ax: .init(mode: .diffFromPrevious, text: "+3 文本 Value: 乙\n+4 文本 Value: 新消息"))
+            ]
+            for budget: Int? in [nil, 8000] {
+                let material = ActivityEvidence.material(events: events, segmentID: "fixture", characterBudget: budget)
+                XCTAssertTrue(material.contains("Value: 乙；Value: 新消息"), bundle)
+            }
+        }
+    }
+
+    func testQQKeepsRepeatedRecipientWithActionAcrossChats() {
+        let screens = [
+            "1 文本 Value: 联系人乙\n2 按钮 Description: 联系人甲\n\t3 文本 Value: 联系人甲\n4 按钮 Description: 在线状态 忙碌",
+            "+2 按钮 Description: 联系人乙\n+3 按钮 Description: 在线状态 在线",
+            "+5 文本 Value: 我戳了戳\n+6 文本 Value: 联系人乙\n+7 组\n+\t8 文本 Value: 撤回",
+            "+5 文本 Value: 我戳了戳\n+6 文本 Value: 联系人乙\n+7 组\n+\t8 文本 Value: 撤回",
+            "+5 文本 Value: 我戳了戳\n+\t6 文本 Value: 无关文本"
+        ]
+        let events = screens.enumerated().map { index, text in
+            EventStreamRecord(id: index, timestamp: Date(timeIntervalSince1970: Double(index)),
+                kind: .windowChanged, app: .init(name: "QQ", bundleIdentifier: "com.tencent.qq"),
+                ax: .init(mode: index == 0 ? .fullTree : .diffFromPrevious, text: text))
+        }
+        for budget: Int? in [nil, 8000] {
+            let material = ActivityEvidence.material(events: events, segmentID: "fixture", characterBudget: budget)
+            XCTAssertTrue(material.contains("会话标题：联系人甲"))
+            XCTAssertTrue(material.contains("会话标题：联系人乙"))
+            XCTAssertEqual(material.components(separatedBy: "我戳了戳「联系人乙」").count, 3)
+            XCTAssertFalse(material.contains("我戳了戳「无关文本」"))
+        }
+    }
+
     func testWindowMetadataDoesNotDisplaceCapturedBody() {
         let music = EventStreamApp(name: "Music", bundleIdentifier: "example.music")
         let events: [EventStreamRecord] = (0..<120).map { n in
