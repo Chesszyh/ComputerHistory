@@ -2,6 +2,19 @@ import Foundation
 
 /// 时间容器按来源起点排列。来源覆盖范围可以相交，不能用来推断活动持续时间。
 public enum TimelineLayout {
+    public static func canPin(_ items: [TrayTimelineItem]) -> Bool {
+        items.count > 1 && !items.contains(where: \.isAway)
+            && !items.allSatisfy { $0.title == ActivityEvidence.inputDegradedTitle }
+    }
+
+    // 仅调整展示顺序，保留复制和归属纠错所依赖的来源顺序。
+    public static func displayedActivities(_ items: [TrayTimelineItem]) -> [TrayTimelineItem] {
+        guard canPin(items), let index = items.firstIndex(where: { $0.isPinned == true }) else { return items }
+        var displayed = items
+        displayed.insert(displayed.remove(at: index), at: 0)
+        return displayed
+    }
+
     public static func cards(_ items: [TrayTimelineItem]) -> [TrayTimelineItem] {
         func sourceOrder(_ item: TrayTimelineItem) -> Int {
             guard let name = item.sourceActivities?.keys.min() else { return 0 }
@@ -31,7 +44,8 @@ public enum TimelineLayout {
                 card.title = "\(members.count) 条记录"
                 card.summary = members.prefix(3).map(\.title).joined(separator: "；")
             } else {
-                let lead = members.first(where: { $0.isPreferredTimelineTitle == true }) ?? first
+                let lead = members.first(where: { $0.isPinned == true })
+                    ?? members.first(where: { $0.isPreferredTimelineTitle == true }) ?? first
                 card.title = lead.title
                 card.summary = members.lazy.filter { $0.id != lead.id }.prefix(3).map(\.title).joined(separator: "；")
             }
@@ -42,6 +56,7 @@ public enum TimelineLayout {
             card.isNarrative = true
             card.taskID = nil
             card.taskTitle = nil
+            card.isPinned = Self.canPin(members) && members.contains(where: { $0.isPinned == true }) ? true : nil
             card.isPreferredTimelineTitle = nil
             card.sourceRevisions = nil
             card.sourceActivities = nil

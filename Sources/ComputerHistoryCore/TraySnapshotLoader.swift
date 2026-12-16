@@ -22,6 +22,7 @@ public struct TrayTimelineItem: Codable, Sendable, Equatable, Identifiable {
     public var sourceRevisions: [String: String]? = nil
     public var taskID: String? = nil
     public var taskTitle: String? = nil
+    public var isPinned: Bool? = nil
     var isPreferredTimelineTitle: Bool? = nil
     public var leafItems: [TrayTimelineItem] { children?.flatMap(\.leafItems) ?? [self] }
     public var incidentalCount: Int { sourceIncidental?.values.reduce(0) { $0 + $1.count } ?? 0 }

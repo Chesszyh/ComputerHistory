@@ -434,6 +434,27 @@ struct SettingsRegression {
         precondition(separated.count == 2 && separated[0].taskID != separated[1].taskID)
         model.undoActivityCorrection(); settle(); settle()
         precondition(try! TimelineCorrections.load(root: root).entries.isEmpty)
+        stage("pin a second activity in the same period")
+        var extra = ActivityNarrative.Item(id: "extra", timestamp: orderedSources[0].startedAt,
+            title: "整理合成报告", summary: "整理第二项活动的核对结果。", apps: [], sourceMemories: [orderedSources[0].id])
+        extra.sourceActivities = [orderedSources[0].id: [2]]
+        try ActivityNarrative(items: generated + [extra]).save(root: root)
+        model.refreshAll(); settle(); settle()
+        func foldedCard() -> TrayTimelineItem {
+            model.timelineGroups.flatMap(\.items).first { $0.children?.contains(where: { $0.id == extra.id }) == true }!
+        }
+        let originalCard = foldedCard()
+        let folded = NSHostingView(rootView: FoldedActivities(items: originalCard.leafItems, model: model)
+            .frame(width: 320).fixedSize(horizontal: false, vertical: true))
+        window.contentView = folded
+        window.setContentSize(NSSize(width: 320, height: folded.fittingSize.height))
+        settle()
+        click(NSPoint(x: 142, y: 14)); settle(); settle()
+        let pinned = foldedCard()
+        precondition(pinned.title == extra.title && pinned.isPinned == true, "Pin must update the card heading")
+        precondition(TimelineLayout.displayedActivities(pinned.leafItems).first?.id == extra.id)
+        model.togglePin(pinned.leafItems.last!); settle(); settle()
+        precondition(foldedCard() == originalCard)
         window.contentView = panel; window.setContentSize(NSSize(width: 380, height: 640))
         model.showsSummarySettings = true
         stage("collector form")

@@ -1595,6 +1595,16 @@ final class StatusModel: ObservableObject {
         } catch { timelineError = "无法保存任务名称：\(error)" }
     }
 
+    func togglePin(_ item: TimelineItem) {
+        do {
+            var edits = try TimelineEdits.load(root: root)
+            edits.togglePin(item, mode: effectiveTimelineMode)
+            try edits.save(root: root)
+            timelineError = nil
+            refreshSlow()
+        } catch { timelineError = "无法保存置顶活动：\(error.localizedDescription)" }
+    }
+
     func canEditSummary(_ item: TimelineItem) -> Bool {
         TimelineEdits.key(for: item, mode: effectiveTimelineMode) != nil
     }

@@ -9,6 +9,43 @@ final class TimelineLayoutTests: XCTestCase {
               endTimestamp: Date(timeIntervalSince1970: end))
     }
 
+    func testPinOverridesModelWithoutChangingSourceOrderOrOtherModes() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var automatic = item("B", 0, 10)
+        automatic.isPreferredTimelineTitle = true
+        var selected = item("C", 0, 10)
+        selected.sourceActivities = ["source": [3]]
+        selected.sourceRevisions = ["source": "v1"]
+        let first = item("A", 0, 10)
+        var edits = TimelineEdits()
+        func card(_ mode: SummarySettings.TimelineMode = .continuous) -> TrayTimelineItem {
+            TimelineLayout.cards([first, automatic, selected].map {
+                edits.applying(to: $0, mode: mode, index: MemoryIndex(entries: []))
+            })[0]
+        }
+        XCTAssertEqual(card().title, "B")
+        edits.togglePin(selected, mode: .continuous)
+        try edits.save(root: root)
+        edits = try TimelineEdits.load(root: root)
+        selected.id = "regenerated"
+        XCTAssertEqual(card().title, "C")
+        XCTAssertEqual(card().summary, "A；B")
+        XCTAssertEqual(card().leafItems.map(\.title), ["A", "B", "C"])
+        XCTAssertEqual(TimelineLayout.displayedActivities(card().leafItems).map(\.title), ["C", "A", "B"])
+        XCTAssertEqual(card(.fixedTenMinutes).title, "B")
+        selected.sourceRevisions = ["source": "v2"]
+        XCTAssertEqual(card().title, "B")
+        selected.sourceRevisions = ["source": "v1"]
+        edits.togglePin(first, mode: .continuous)
+        XCTAssertEqual(card().title, "A")
+        XCTAssertEqual(card().leafItems.filter { $0.isPinned == true }.count, 1)
+        edits.togglePin(first, mode: .continuous)
+        XCTAssertEqual(card().title, "B")
+        XCTAssertNil(card().isPinned)
+    }
+
     func testCrossWindowActivitiesDoNotFoldLaterStartTimes() {
         let base = 13 * 3600.0 + 50 * 60
         let counts = [5, 5, 8, 5, 7, 6, 4, 3]

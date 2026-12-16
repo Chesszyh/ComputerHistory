@@ -12,7 +12,20 @@ public struct TimelineEdits: Codable, Equatable, Sendable {
     }
     public var entries: [String: Edit] = [:]
     public var taskTitles: [String: String]?
+    private var pins: [String: String]?
     public init() {}
+
+    private static func period(_ item: TrayTimelineItem, mode: SummarySettings.TimelineMode) -> String {
+        "\(mode.rawValue):\(item.timestamp.timeIntervalSince1970)"
+    }
+
+    public mutating func togglePin(_ item: TrayTimelineItem, mode: SummarySettings.TimelineMode) {
+        let period = Self.period(item, mode: mode)
+        let anchor = Self.taskAnchorKeys(for: item).first ?? item.deletionID
+        var updated = pins ?? [:]
+        updated[period] = updated[period] == anchor ? nil : anchor
+        pins = updated.isEmpty ? nil : updated
+    }
 
     public static func key(for item: TrayTimelineItem, mode: SummarySettings.TimelineMode) -> String? {
         guard !item.isAway, item.children == nil else { return nil }
@@ -37,7 +50,9 @@ public struct TimelineEdits: Codable, Equatable, Sendable {
 
     public func applying(to item: TrayTimelineItem, mode: SummarySettings.TimelineMode, index: MemoryIndex) -> TrayTimelineItem {
         var item = item
-        if let title = Self.taskAnchorKeys(for: item).compactMap({ taskTitles?[$0] }).first {
+        let anchors = Self.taskAnchorKeys(for: item)
+        item.isPinned = pins?[Self.period(item, mode: mode)] == (anchors.first ?? item.deletionID) ? true : nil
+        if let title = anchors.compactMap({ taskTitles?[$0] }).first {
             item.taskTitle = title
         } else if let task = item.taskID, let title = taskTitles?[task] { item.taskTitle = title }
         guard let key = Self.key(for: item, mode: mode), let edit = entries[key] else { return item }

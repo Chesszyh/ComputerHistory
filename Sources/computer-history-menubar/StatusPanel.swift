@@ -916,6 +916,10 @@ struct TimelineRow: View {
                                 .font(DesignTokens.Typography.footnote)
                                 .foregroundStyle(DesignTokens.Colors.subtleText)
                         }
+                        if item.children != nil && item.isPinned == true {
+                            Image(systemName: "pin.fill").foregroundStyle(Color.accentColor)
+                                .accessibilityLabel("已置顶")
+                        }
                         Text(item.title)
                             .font(item.isAway ? DesignTokens.Typography.body : DesignTokens.Typography.bodyMedium)
                             .foregroundStyle(item.isAway ? DesignTokens.Colors.subtleText : Color.primary)
@@ -1141,7 +1145,7 @@ struct FoldedActivities: View {
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 10) {
-            ForEach(items) { child in
+            ForEach(TimelineLayout.displayedActivities(items)) { child in
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         Text(child.title)
@@ -1172,6 +1176,10 @@ struct FoldedActivities: View {
                         Button(model.isExpanded(child.id) ? "收起详情" : "展开详情") { model.toggleExpanded(child.id) }
                         Button("复制") { model.copySummary(of: child) }
                         if model.canEditSummary(child) { Button("编辑摘要") { model.editSummary(child) } }
+                        if TimelineLayout.canPin(items) && !model.isSelectingSummaries {
+                            Button(child.isPinned == true ? "取消置顶" : "置顶") { model.togglePin(child) }
+                                .help(child.isPinned == true ? "恢复自动选择" : "用作本时段标题并排在首位")
+                        }
                     }
                     .font(DesignTokens.Typography.caption)
                     .buttonStyle(.plain)
@@ -2287,7 +2295,7 @@ struct SummaryEditPane: View {
                     .padding(4).background(Color.primary.opacity(0.035))
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .accessibilityIdentifier("summary-edit-body")
-                Text("手动修改会保留，重算不会覆盖。")
+                Text("手动修改单独保存，可恢复自动摘要。")
                     .font(DesignTokens.Typography.caption).foregroundStyle(.secondary)
                 if let error = model.editError { Text(error).font(DesignTokens.Typography.caption).foregroundStyle(.red) }
                 HStack {
