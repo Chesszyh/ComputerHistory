@@ -15,9 +15,24 @@ struct PermissionSetupPane: View {
                     Text("允许记录应用界面和操作后，即可开始本地活动记录。")
                         .font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    permission("辅助功能", detail: "读取应用界面与交互对象", granted: model.permissionStatus?.accessibility, kind: "accessibility")
-                    permission("输入监控", detail: "记录键盘、点击与滚动操作", granted: model.permissionStatus?.inputMonitoring, kind: "input")
-                    permission("屏幕录制", detail: "仅在启用窗口文字识别时需要", granted: model.permissionStatus?.screenRecording, kind: "screen")
+                    permission(
+                        "辅助功能",
+                        detail: "读取应用界面与交互对象",
+                        granted: model.permissionStatus?.accessibility,
+                        kind: "accessibility"
+                    )
+                    permission(
+                        "输入监控",
+                        detail: "记录键盘、点击与滚动操作",
+                        granted: model.permissionStatus?.inputMonitoring,
+                        kind: "input"
+                    )
+                    permission(
+                        "屏幕录制",
+                        detail: "仅在启用窗口文字识别时需要",
+                        granted: model.permissionStatus?.screenRecording,
+                        kind: "screen"
+                    )
                     Text("「前往授权」也会在访达中选中此应用，方便手动添加。")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -43,8 +58,10 @@ struct PermissionSetupPane: View {
             HStack {
                 Button("重新检查") { model.refreshPermissions() }
                 if !model.status.process.running {
+                    let missingRequired = model.permissionStatus?.accessibility != true
+                        || model.permissionStatus?.inputMonitoring != true
                     Button("开始记录") { model.startCollector() }
-                        .disabled(model.permissionStatus?.accessibility != true || model.permissionStatus?.inputMonitoring != true)
+                        .disabled(missingRequired)
                         .accessibilityIdentifier("setup-start-collector")
                 }
                 Spacer()
@@ -71,7 +88,7 @@ struct PermissionSetupPane: View {
             HStack(spacing: 4) {
                 if let granted {
                     Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .font(.system(size: 11))
+                        .font(DesignTokens.Typography.footnote)
                         .foregroundStyle(granted ? Color.green : Color.orange)
                     Text(granted ? "已授权" : "未授权")
                         .font(.caption)

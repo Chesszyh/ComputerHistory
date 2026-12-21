@@ -1,0 +1,163 @@
+import ComputerHistoryCore
+import Foundation
+
+/// 命令行参数解析与通用输出辅助。
+///
+/// 显式消费带值选项的参数值，避免路径或日期参数值恰好与子命令同名时误触发其他子命令，
+/// 同时保留选项出现在子命令之前或之后的调用灵活性。
+struct CLIArguments {
+    private static let valueOptionNames: Set<String> = [
+        "--out",
+        "--preview-out",
+        "--seconds",
+        "--request",
+        "--kind",
+        "--day",
+        "--format",
+        "--file",
+        "--repository",
+        "--limit",
+        "--memories",
+        "--granularity",
+        "--segment",
+        "--since",
+        "--retry-delay",
+        "--memorize-interval",
+        "--memorize-batch",
+    ]
+
+    let raw: [String]
+    private let tokens: Set<String>
+    private let optionValues: [String: String]
+
+    static let defaultRoot = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".computer-history")
+
+    init(arguments: [String] = Array(CommandLine.arguments.dropFirst())) {
+        self.raw = arguments
+        var parsedTokens: Set<String> = []
+        var parsedValues: [String: String] = [:]
+        var index = arguments.startIndex
+        while index < arguments.endIndex {
+            let current = arguments[index]
+            parsedTokens.insert(current)
+            if Self.valueOptionNames.contains(current) {
+                let next = arguments.index(after: index)
+                if next < arguments.endIndex {
+                    let candidate = arguments[next]
+                    if parsedValues[current] == nil {
+                        parsedValues[current] = candidate
+                    }
+                    if !candidate.hasPrefix("--") {
+                        index = arguments.index(after: next)
+                        continue
+                    }
+                }
+            }
+            index = arguments.index(after: index)
+        }
+        self.tokens = parsedTokens
+        self.optionValues = parsedValues
+    }
+
+    var isEmpty: Bool { raw.isEmpty }
+
+    var firstCommand: String? { raw.first }
+
+    var isSupervisedChild: Bool { raw.last == SupervisedLifetime.argument }
+
+    func has(_ token: String) -> Bool {
+        tokens.contains(token)
+    }
+
+    /// 取 `--flag value` 形态的参数值（第一个匹配项）。
+    func value(of flag: String) -> String? {
+        optionValues[flag]
+    }
+
+    /// 解析 `--out`，缺省用默认目录 `~/.computer-history`。
+    func outputRoot() -> URL {
+        guard let rawPath = value(of: "--out") else {
+            return Self.defaultRoot
+        }
+        let expanded = (rawPath as NSString).expandingTildeInPath
+        return URL(fileURLWithPath: expanded)
+    }
+}
+
+// MARK: - 通用日志与帮助输出
+
+func warn(_ message: String) {
+    CollectorDiagnostics.warn(message)
+}
+
+@discardableResult
+func redirectOutput(
+    to log: CollectorLog,
+    streams: [Int32] = [STDOUT_FILENO, STDERR_FILENO]
+) -> Bool {
+    do {
+        try CollectorLogCapture.shared.redirect(to: log, streams: streams)
+        return true
+    } catch {
+        warn("无法接管采集日志：\(error)")
+        return false
+    }
+}
+
+func loadConfigOrExit(root: URL) -> CollectorConfig {
+    do {
+        return try CollectorConfig.load(rootDirectory: root)
+    } catch {
+        let path = CollectorConfig.fileURL(rootDirectory: root).path
+        warn("无法读取配置 \(path)：\(error)。请修复配置后重试。")
+        exit(1)
+    }
+}
+
+func printUsage() {
+    print("""
+    computer-history — 本地活动采集
+
+    用法：
+      computer-history collect [--out <目录>] [--seconds <秒>]
+                                            采集活动并写入 segments/
+      computer-history supervise --daemon   后台常驻（脱离终端会话，崩溃自动重启）
+      computer-history memorize [--limit N] [--segment <id>] [--print] [--overwrite]
+                                [--granularity 10min]
+                                            把已封口的段写成记忆文件
+      computer-history segments             列出可生成记忆的段
+      computer-history behavior-rollup [--out <目录>]
+                                            在本地追加已封口段和离开时段的行为统计
+      computer-history narrative [--limit N] [--day <yyyy-MM-dd> | --recent] [--print] [--overwrite] [--wait-lock]
+                                            把记忆归纳成前端叙述条目
+      computer-history report [--kind daily|weekly] [--day yyyy-MM-dd] [--no-model] [--overwrite] [--wait-lock] [--print]
+                                            先补齐所需记忆，再生成报告；省略日期补齐已结束时段
+      computer-history export --day yyyy-MM-dd [--kind daily|weekly] [--material]
+                              [--format md|txt] [--file <路径>] [--copy]
+                                            导出报告或给 AI 的活动材料（不调用模型）
+      computer-history backup [--repository owner/repo] [--disable] [--automatic]
+                                            设置或执行可选 GitHub 私有备份
+      computer-history permissions [--request accessibility|input|screen]
+                                            检查权限或交互式请求指定权限
+      computer-history model-key [--all] [--fallback] [--check|--authorize]
+                                            保存密钥、静默检查读取或手动请求钥匙串授权
+      computer-history verify               校验记忆链完整性
+      computer-history --check              检查权限与落盘目录
+      computer-history --status             查看长期运行状态
+      computer-history --stop               停止后台采集并等待当前段封口
+      computer-history --schema-version     打印事件种类
+      computer-history --help               显示本帮助
+
+    选项：
+      --out <目录>     落盘根目录。默认 ~/.computer-history
+      --preview-out <目录>  narrative 生成指定日期的独立预览，保留正式结果；请求计入原目录用量
+      --seconds <秒>   采集指定时长后自动退出；省略则持续运行直到中断
+
+    collect 仅在本地采集；生成任务使用 model.json 配置的服务或 DeepSeek 环境变量。
+    请求输入、输出、用量与估算费用保存在 requests/，可在菜单栏查看。
+    --no-model 禁止生成任务调用模型，适用于全部生成入口。
+    supervise 在新段封口后生成记忆；日报和备份使用独立队列。--memorize-interval 0 关闭定时生成（仍接受手动请求）。
+    行为归档使用独立后台任务，可在关闭总结或模型时运行。
+    """)
+}

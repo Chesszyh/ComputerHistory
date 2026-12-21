@@ -21,8 +21,8 @@ def build():
     else:
         modules = binary_dir / 'Modules'
         objects = sorted((binary_dir / 'ComputerHistoryCore.build').glob('*.o'))
-    sources = [ROOT / 'Sources/computer-history-menubar' / name for name in
-               ['DesignTokens.swift', 'AttentionBanner.swift', 'PanelNavigation.swift', 'StatusModel.swift', 'StatusPanel.swift', 'SettingsPane.swift', 'ReportsPane.swift', 'PermissionSetupPane.swift']]
+    menubar_dir = ROOT / 'Sources/computer-history-menubar'
+    sources = sorted(p for p in menubar_dir.glob('*.swift') if p.name != 'ComputerHistoryMenuBarApp.swift')
     sources += [ROOT / 'scripts' / f'test-menubar-{name}.swift' for name in
                 ['input', 'panel', 'usage', 'settings', 'catalog', 'reports', 'permissions', 'main']]
     inputs = [Path(__file__).resolve(), modules / 'ComputerHistoryCore.swiftmodule'] + sources + objects

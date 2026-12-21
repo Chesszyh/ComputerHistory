@@ -92,7 +92,7 @@ python3 scripts/test-process-control.py "$bin_dir/computer-history"
 
 打开设置窗口（`⌘,`），先在「模型与端点」添加端点和模型，再切到「任务分配」。想让所有总结共用同一对主备模型，选「统一模型」。需要给活动归属、日报等任务分配不同模型，选「按任务分配」并保存模板。配置步骤见[选择模型和任务模板](docs/collector.md#选择模型和任务模板)。
 
-命令行可以通过数据目录中的 [`model.json`](docs/collector.md#modeljson-配置示例)配置模型。未配置服务时，也可用 `DEEPSEEK_API_KEY` 接入，并通过 `DEEPSEEK_MODEL` 与 `DEEPSEEK_BASE_URL` 指定模型和地址。默认值见 [DeepSeekClient.swift](Sources/ComputerHistoryCore/DeepSeekClient.swift) 的 `defaultModel` 和 `defaultBaseURL`。
+命令行可以通过数据目录中的 [`model.json`](docs/collector.md#modeljson-配置示例)配置模型。未配置服务时，也可用 `DEEPSEEK_API_KEY` 接入，并通过 `DEEPSEEK_MODEL` 与 `DEEPSEEK_BASE_URL` 指定模型和地址。默认值见 [DeepSeekClient.swift](Sources/ComputerHistoryCore/Models/DeepSeekClient.swift) 的 `defaultModel` 和 `defaultBaseURL`。
 
 已配置模型时，生成任务会向所选模型发送活动材料。可用 `--no-model` 禁用模型请求。菜单栏的“总结用量与费用”可查看每次请求的实际输入、输出、token 用量和费用估算。备用模型、失败重试和计费规则见[模型与用量配置](docs/collector.md#模型与用量配置)。
 

@@ -40,7 +40,7 @@ struct AttentionBanner: View {
     var body: some View {
         HStack(alignment: .top, spacing: DesignTokens.Spacing.sm) {
             Image(systemName: attention.icon)
-                .font(.system(size: 11, weight: .semibold))
+                .font(DesignTokens.Typography.footnoteSemibold)
                 .foregroundStyle(attention.tint)
                 .padding(.top, 1)
 

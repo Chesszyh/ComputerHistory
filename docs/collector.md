@@ -14,11 +14,11 @@
 | `CollectorProcessLease`、`CollectorSupervisor` | 实例锁、进程身份校验、崩溃重启 |
 | `MemoryGenerator`、`NarrativeGenerator` | 生成记忆和时间线叙述；可选调用模型 |
 
-事件类型与编码以 [EventStreamModels.swift](../Sources/ComputerHistoryCore/EventStreamModels.swift) 的 `EventStreamEventKind`、`EventStreamRecord` 和 `EventStreamJSON` 为准。类型可以被解析，不代表采集入口会产生所有事件类型。
+事件类型与编码以 [EventStreamModels.swift](../Sources/ComputerHistoryCore/Storage/EventStreamModels.swift) 的 `EventStreamEventKind`、`EventStreamRecord` 和 `EventStreamJSON` 为准。类型可以被解析，不代表采集入口会产生所有事件类型。
 
 ## 采集行为与局限
 
-命令行入口每秒检查前台应用与聚焦文本；完整 AX 树在后台读取，完成后在采集线程应用快照，并按完成时刻记录。若上一帧尚未完成，不会并行启动另一帧；应用、窗口或网址切换，以及暂停、安全输入、配置更新、离开电脑或停止会使过期快照失效。键鼠事件使用系统的只读监听模式，采集处理不拦截输入事件。采集器和菜单栏启动时分别设置本进程的[辅助功能消息等待上限](../Sources/ComputerHistoryCore/AccessibilityMessaging.swift)。每条消息各有等待上限，整次查询仍可能包含多条消息。一次读取遇到通信失败便结束，丢弃不完整的快照，恢复后从完整界面建立差分基线。如果仍能确认同一前台窗口，已启用的窗口文字识别可以接续。鼠标与快捷键事件通过系统事件监听取得。点击保留鼠标修饰键，只在已识别的前台应用进程内按鼠标坐标查找控件。命中控件的进程、所属窗口及窗口网址均与采样上下文一致时才记录目标。快捷键记录修饰键与物理键位名称，Shift/Option 加普通字符仍交给文本跟踪器；无修饰键的 Return/Enter 记录为按键事件，它不直接表示消息发送或文档保存成功。拖动与选择变化尚未连接到完整动作采集入口。
+命令行入口每秒检查前台应用与聚焦文本；完整 AX 树在后台读取，完成后在采集线程应用快照，并按完成时刻记录。若上一帧尚未完成，不会并行启动另一帧；应用、窗口或网址切换，以及暂停、安全输入、配置更新、离开电脑或停止会使过期快照失效。键鼠事件使用系统的只读监听模式，采集处理不拦截输入事件。采集器和菜单栏启动时分别设置本进程的[辅助功能消息等待上限](../Sources/ComputerHistoryCore/Accessibility/AccessibilityMessaging.swift)。每条消息各有等待上限，整次查询仍可能包含多条消息。一次读取遇到通信失败便结束，丢弃不完整的快照，恢复后从完整界面建立差分基线。如果仍能确认同一前台窗口，已启用的窗口文字识别可以接续。鼠标与快捷键事件通过系统事件监听取得。点击保留鼠标修饰键，只在已识别的前台应用进程内按鼠标坐标查找控件。命中控件的进程、所属窗口及窗口网址均与采样上下文一致时才记录目标。快捷键记录修饰键与物理键位名称，Shift/Option 加普通字符仍交给文本跟踪器；无修饰键的 Return/Enter 记录为按键事件，它不直接表示消息发送或文档保存成功。拖动与选择变化尚未连接到完整动作采集入口。
 
 窗口号优先读取辅助功能的 `AXWindowNumber`。缺失时，通过 Core Graphics 匹配同一进程的屏幕窗口，四条边各允许相差 2 点。这个查询无需屏幕录制权限。若有多个候选窗口，仅在系统返回的窗口名能与辅助功能标题唯一匹配时采用窗口号。窗口号仍无法确定时，在采集进程内比较保留的 AX 窗口引用。窗口标题变化保留基线，网址变化作废旧网页上下文。窗口身份无法确认时只记录可归属的整帧或应用信息，并跳过无法归属的聚焦文本和旧异步结果。AX 节点身份使用 `CFHash` 加同哈希出现序号。哈希碰撞或碰撞节点顺序变化可能影响匹配，不能保证跨帧完全稳定。新采集的差分省略未变化的节点文本；应用、窗口、文档地址、暂停恢复和段边界会建立完整基线。界面内容变化只写入对应的窗口事件，点击与快捷键不重复携带同一帧。差分预算由 `UIElementRenderDifference.defaultLineBudget` 定义。
 
@@ -60,7 +60,7 @@
 
 ## 配置
 
-`<数据目录>/config.json` 缺失时自动创建模板。默认值以 [CollectorConfig.swift](../Sources/ComputerHistoryCore/CollectorConfig.swift) 的初始化器和 [ObservationPolicy.swift](../Sources/ComputerHistoryCore/ObservationPolicy.swift) 的 `conservative` 为准。
+`<数据目录>/config.json` 缺失时自动创建模板。默认值以 [CollectorConfig.swift](../Sources/ComputerHistoryCore/Collection/CollectorConfig.swift) 的初始化器和 [ObservationPolicy.swift](../Sources/ComputerHistoryCore/Collection/ObservationPolicy.swift) 的 `conservative` 为准。
 
 | 字段 | 含义 |
 |---|---|
@@ -306,7 +306,7 @@ computer-history backup --disable                             # 关闭自动和�
 `endpoints` 保存端点名称、地址与认证方式，`groups` 中的每个模型配置通过 `endpointID` 引用一个端点。端点和模型的 `id` 分别保持唯一、稳定。密钥按数据目录和端点标识存于 macOS 钥匙串。在表单中留空会保留该端点已有的密钥。
 
 - 顶层的 `primaryGroupID`、`fallbackGroupID` 和预算用于「统一模型」。省略 `fallbackGroupID` 或设为 `null` 可关闭备用。
-- `templates` 保存各套模板，`activeTemplateID` 选择其中一套。每套有自己的 `primaryGroupID`（未单独分配的任务使用它）、可选的全局 `fallbackGroupID` 和预算。`tasks` 中每项可设置 `groupID`、`reasoningEffort`、`outputTokenBudget`。任务名见 [ModelTaskConfiguration.tasks](../Sources/ComputerHistoryCore/ModelGroups.swift)。省略推理强度和输出额度时沿用所选模型。
+- `templates` 保存各套模板，`activeTemplateID` 选择其中一套。每套有自己的 `primaryGroupID`（未单独分配的任务使用它）、可选的全局 `fallbackGroupID` 和预算。`tasks` 中每项可设置 `groupID`、`reasoningEffort`、`outputTokenBudget`。任务名见 [ModelTaskConfiguration.tasks](../Sources/ComputerHistoryCore/Models/ModelGroups.swift)。省略推理强度和输出额度时沿用所选模型。
 - 省略 `activeTemplateID` 可切回统一模型。`lastTemplateID` 记录上次选中的模板，方便回到按任务分配时继续使用。旧版顶层的 `tasks` 仍可读取；在设置页打开时会将这套分配载入一个模板，保存后写入新格式。
 
 下面的例子启用模板，把活动归属和概览交给云端模型，其余任务交给本地模型。若使用自己的服务，替换示例地址和模型 ID。

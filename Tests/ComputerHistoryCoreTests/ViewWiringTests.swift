@@ -59,13 +59,10 @@ final class ViewWiringTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-        let panel = root.appendingPathComponent(
-            "Sources/computer-history-menubar/StatusPanel.swift")
-        let model = root.appendingPathComponent(
-            "Sources/computer-history-menubar/StatusModel.swift")
-        let text = try String(contentsOf: panel, encoding: .utf8)
-            + "\n"
-            + (try String(contentsOf: model, encoding: .utf8))
+        let menubar = root.appendingPathComponent("Sources/computer-history-menubar")
+        let files = try FileManager.default.contentsOfDirectory(at: menubar, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "ComputerHistoryMenuBarApp.swift" }
+        let text = try files.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
 
         for entry in ["RuntimeStatusPopover(model:", "AttentionBanner(", "DetailPane(content:", "SettingsWindowView(model:"] {
             XCTAssertTrue(text.contains(entry),

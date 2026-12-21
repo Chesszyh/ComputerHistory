@@ -7,6 +7,7 @@ import SwiftUI
 enum DesignTokens {
 
     // MARK: - 尺寸规范
+
     enum Dimensions {
         /// 菜单栏弹窗标准宽度（392pt 符合 8pt 网格，较原 380pt 增加 12pt 呼吸感）
         static let panelWidth: CGFloat = 392
@@ -21,6 +22,7 @@ enum DesignTokens {
     }
 
     // MARK: - 间距规范（8pt 网格比例）
+
     enum Spacing {
         /// 2pt
         static let xxs: CGFloat = 2
@@ -45,10 +47,11 @@ enum DesignTokens {
     }
 
     // MARK: - 字体排版（最小正文 10pt，保证浅色/深色模式下可读性）
+
     enum Typography {
-        static let caption2 = Font.system(size: 10, weight: .regular)
-        static let caption2Medium = Font.system(size: 10, weight: .medium)
-        static let caption2Bold = Font.system(size: 10, weight: .bold)
+        static let microIcon = Font.system(size: 8)
+        static let microIconBold = Font.system(size: 8, weight: .bold)
+        static let disclosureChevron = Font.system(size: 9, weight: .bold)
 
         static let caption = Font.system(size: 10, weight: .regular)
         static let captionMedium = Font.system(size: 10, weight: .medium)
@@ -58,20 +61,30 @@ enum DesignTokens {
         static let footnote = Font.system(size: 11, weight: .regular)
         static let footnoteMedium = Font.system(size: 11, weight: .medium)
         static let footnoteSemibold = Font.system(size: 11, weight: .semibold)
+        static let footnoteBold = Font.system(size: 11, weight: .bold)
 
         static let body = Font.system(size: 12, weight: .regular)
         static let bodyMedium = Font.system(size: 12, weight: .medium)
         static let bodySemibold = Font.system(size: 12, weight: .semibold)
+        static let roundedMetric = Font.system(size: 12, weight: .semibold, design: .rounded)
 
+        static let headlineMedium = Font.system(size: 13, weight: .medium)
         static let headline = Font.system(size: 13, weight: .semibold)
         static let title = Font.system(size: 14, weight: .semibold)
+        static let roundedTotal = Font.system(size: 16, weight: .bold, design: .rounded)
+
+        static let liveFallbackIcon = Font.system(size: 16)
+        static let emptyStateMediumIcon = Font.system(size: 22)
+        static let emptyStateLargeIcon = Font.system(size: 26)
 
         static let monoCaption = Font.system(size: 10, weight: .medium, design: .monospaced)
         static let monoSub = Font.system(size: 10, weight: .regular, design: .monospaced)
         static let monoBody = Font.system(size: 11, weight: .regular, design: .monospaced)
+        static let monoFootnoteMedium = Font.system(size: 11, weight: .medium, design: .monospaced)
     }
 
     // MARK: - 圆角（Apple 连续曲率 Continuous）
+
     enum Radius {
         /// 3.5pt：微型标签、图标
         static let iconBadge: CGFloat = 3.5
@@ -86,6 +99,7 @@ enum DesignTokens {
     }
 
     // MARK: - 语义色
+
     enum Colors {
         /// 卡片默认背景（微透明深浅自适应）
         static let cardBackground = Color.primary.opacity(0.035)
@@ -115,11 +129,12 @@ struct PanelIconButtonStyle: ButtonStyle {
     @State private var isHovered = false
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let fillOpacity = configuration.isPressed ? 0.12 : (isHovered ? 0.08 : 0.05)
+        return configuration.label
             .frame(width: 26, height: 26)
             .background(
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
-                    .fill(configuration.isPressed ? Color.primary.opacity(0.12) : (isHovered ? Color.primary.opacity(0.08) : Color.primary.opacity(0.05)))
+                    .fill(Color.primary.opacity(fillOpacity))
             )
             .contentShape(Rectangle())
             .onHover { isHovered = $0 }

@@ -1,10 +1,13 @@
 import Foundation
 import Security
 
-// This executable deliberately has no dependency on the activity collector or its business logic.
-// Installation retains this executable while the protocol is unchanged. Bump it for helper fixes requiring replacement.
+// 本可执行文件刻意不依赖活动采集器及其业务逻辑。
+// 协议版本未变时，安装器会保留此二进制以延续已授予的钥匙串权限；仅在修复助手协议时递增。
 let version = "1"
-if CommandLine.arguments.contains("--protocol-version") { print(version); exit(0) }
+if CommandLine.arguments.contains("--protocol-version") {
+    print(version)
+    exit(0)
+}
 var response: [String: Any] = [:]
 do {
     try CredentialStore.configureInteraction(allow: false)
@@ -17,7 +20,7 @@ do {
     let root = URL(fileURLWithPath: rootPath)
     let group = request["groupID"] as? String
     let fallback = request["fallback"] as? Bool ?? false
-    // Only the explicit recovery action may display system authentication UI.
+    // 仅显式恢复动作允许弹出系统认证界面。
     if operation == "authorize" { try CredentialStore.configureInteraction(allow: true) }
     switch operation {
     case "contains": response["exists"] = try CredentialStore.contains(root: root, fallback: fallback, groupID: group)

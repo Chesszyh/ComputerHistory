@@ -22,13 +22,13 @@ else
     modules="$bin_dir/Modules"
     objects=("$bin_dir/ComputerHistoryCore.build/"*.o)
 fi
+menubar_sources=()
+for src in Sources/computer-history-menubar/*.swift; do
+    [[ "$(basename "$src")" == "ComputerHistoryMenuBarApp.swift" ]] && continue
+    menubar_sources+=("$src")
+done
 swiftc -parse-as-library -I "$modules" \
-    Sources/computer-history-menubar/DesignTokens.swift \
-    Sources/computer-history-menubar/StatusModel.swift \
-    Sources/computer-history-menubar/StatusPanel.swift \
-    Sources/computer-history-menubar/SettingsPane.swift \
-    Sources/computer-history-menubar/ReportsPane.swift \
-    Sources/computer-history-menubar/PermissionSetupPane.swift \
+    "${menubar_sources[@]}" \
     scripts/test-menubar-input.swift \
     "${1:-scripts/test-menubar-panel.swift}" "${objects[@]}" -o "$test_dir/panel-test"
 if command -v local-codesign >/dev/null 2>&1; then

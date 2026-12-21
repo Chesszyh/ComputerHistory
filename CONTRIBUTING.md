@@ -135,7 +135,8 @@ bin="$(swift build -c release --show-bin-path)"
 probe="$bin/ax-timeout-test"
 interposer="$bin/ax-timeout-test.dylib"
 swiftc -O -parse-as-library -D AX_TIMEOUT_MENUBAR -I "$bin" scripts/test-accessibility-timeout.swift \
-  Sources/computer-history-menubar/{StatusModel,PermissionSetupPane}.swift "$bin/ComputerHistoryCore.o" -o "$probe"
+  Sources/computer-history-menubar/{DesignTokens,AttentionBanner,PanelNavigation,PermissionSetupPane}.swift \
+  Sources/computer-history-menubar/StatusModel*.swift "$bin/ComputerHistoryCore.o" -o "$probe"
 local-codesign --identifier xyz.chesszyh.computer-history.panel-test "$probe"
 clang -dynamiclib -framework ApplicationServices scripts/test-accessibility-timeout-interpose.c -o "$interposer"
 local-codesign --identifier xyz.chesszyh.computer-history.ax-fixture-interpose "$interposer"

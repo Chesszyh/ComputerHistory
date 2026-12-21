@@ -52,9 +52,17 @@ struct ReportsPane: View {
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: DesignTokens.Spacing.sm) {
-                Picker("报告", selection: Binding(get: { model.reportKind }, set: { model.reportKind = $0; model.loadReports() })) {
+                Picker("报告", selection: Binding(
+                    get: { model.reportKind },
+                    set: {
+                        model.reportKind = $0
+                        model.loadReports()
+                    }
+                )) {
                     ForEach(ReportKind.allCases, id: \.self) { Text($0.label).tag($0) }
-                }.labelsHidden().pickerStyle(.segmented)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
 
                 HStack(spacing: 3) {
                     Button { shiftPeriod(-1) } label: {
@@ -71,8 +79,14 @@ struct ReportsPane: View {
                     .help(model.reportKind == .daily ? "前一天" : "上一周")
                     .accessibilityIdentifier("report-prev-period")
 
-                    ReportDateField(date: Binding(get: { model.reportDate }, set: { model.reportDate = $0; model.loadReports() }))
-                        .fixedSize()
+                    ReportDateField(date: Binding(
+                        get: { model.reportDate },
+                        set: {
+                            model.reportDate = $0
+                            model.loadReports()
+                        }
+                    ))
+                    .fixedSize()
 
                     Button { shiftPeriod(1) } label: {
                         Image(systemName: "chevron.right")
@@ -172,9 +186,13 @@ struct ReportsPane: View {
 
     private func save(material: Bool, format: String) {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [format == "txt" ? .plainText : UTType(filenameExtension: "md") ?? .plainText]
-        panel.nameFieldStringValue = ReportPeriod(kind: model.reportKind, date: model.reportDate).id + (material ? "-material" : "") + "." + format
-        if panel.runModal() == .OK, let url = panel.url { model.saveReport(to: url, material: material) }
+        let mdType = UTType(filenameExtension: "md") ?? .plainText
+        panel.allowedContentTypes = [format == "txt" ? .plainText : mdType]
+        let periodID = ReportPeriod(kind: model.reportKind, date: model.reportDate).id
+        panel.nameFieldStringValue = periodID + (material ? "-material" : "") + "." + format
+        if panel.runModal() == .OK, let url = panel.url {
+            model.saveReport(to: url, material: material)
+        }
     }
 }
 
@@ -182,17 +200,8 @@ private struct ReportDateField: View {
     @Binding var date: Date
     @State private var showsPicker = false
 
-    private static let formatter: DateFormatter = {
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .autoupdatingCurrent
-        f.dateFormat = "yyyy MM dd"
-        return f
-    }()
-
     private var labelText: String {
-        Self.formatter.string(from: date)
+        DateFormatting.format(date, pattern: "yyyy MM dd")
     }
 
     var body: some View {
@@ -241,14 +250,22 @@ struct ReportDocument: View {
     let text: String
     private var sections: [(heading: String, content: String)] {
         var result: [(String, String)] = []
-        var heading = "报告"; var content: [String] = []
+        var heading = "报告"
+        var content: [String] = []
         for line in text.components(separatedBy: "\n") {
             if line.hasPrefix("# ") || line.hasPrefix("## ") || line.hasPrefix("### ") {
-                if !content.isEmpty { result.append((heading, content.joined(separator: "\n"))) }
-                heading = String(line.drop(while: { $0 == "#" || $0 == " " })); content = []
-            } else { content.append(line) }
+                if !content.isEmpty {
+                    result.append((heading, content.joined(separator: "\n")))
+                }
+                heading = String(line.drop(while: { $0 == "#" || $0 == " " }))
+                content = []
+            } else {
+                content.append(line)
+            }
         }
-        if !content.isEmpty { result.append((heading, content.joined(separator: "\n"))) }
+        if !content.isEmpty {
+            result.append((heading, content.joined(separator: "\n")))
+        }
         return result
     }
     var body: some View {

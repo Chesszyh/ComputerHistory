@@ -23,24 +23,31 @@ struct ComputerHistoryMenuBarApp: App {
         let dataRoot: URL
         if let index = args.firstIndex(of: "--out") {
             guard args.indices.contains(index + 1), !args[index + 1].hasPrefix("--") else {
-                FileHandle.standardError.write(Data("--out 缺少数据目录。\n".utf8))
+                CollectorDiagnostics.warn("--out 缺少数据目录。")
                 exit(2)
             }
             dataRoot = URL(fileURLWithPath: args[index + 1], isDirectory: true)
-        } else { dataRoot = CollectorStatus.defaultRoot }
+        } else {
+            dataRoot = CollectorStatus.defaultRoot
+        }
         let root = dataRoot.appendingPathComponent(".menubar")
         if CommandLine.arguments.contains("--stop") {
             guard let identity = CollectorProcessLease.runningIdentity(
-                root: root, executableName: "computer-history-menubar") else {
+                root: root,
+                executableName: "computer-history-menubar"
+            ) else {
                 print("未找到身份可验证的菜单栏实例。")
                 exit(0)
             }
             guard identity.matchesLiveProcess, kill(identity.pid, SIGTERM) == 0 else { exit(1) }
             for _ in 0..<50 {
-                if !identity.matchesLiveProcess { print("菜单栏应用已停止。"); exit(0) }
+                if !identity.matchesLiveProcess {
+                    print("菜单栏应用已停止。")
+                    exit(0)
+                }
                 usleep(100_000)
             }
-            FileHandle.standardError.write(Data("菜单栏进程未在 5 秒内退出。\n".utf8))
+            CollectorDiagnostics.warn("菜单栏进程未在 5 秒内退出。")
             exit(1)
         }
         do {
@@ -50,7 +57,7 @@ struct ComputerHistoryMenuBarApp: App {
             print("菜单栏应用已在运行。")
             exit(0)
         } catch {
-            FileHandle.standardError.write(Data("无法取得菜单栏实例锁：\(error)\n".utf8))
+            CollectorDiagnostics.warn("无法取得菜单栏实例锁：\(error)")
             exit(1)
         }
         let statusModel = StatusModel(root: dataRoot)

@@ -18,7 +18,7 @@ struct PanelBackButton: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(DesignTokens.Typography.footnoteBold)
                 Text(title)
                     .font(DesignTokens.Typography.footnoteMedium)
             }

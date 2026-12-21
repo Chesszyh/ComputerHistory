@@ -35,6 +35,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Style lint
+        if: ${{ matrix.configuration == 'debug' }}
+        run: |
+          if command -v swiftlint >/dev/null 2>&1; then
+            swiftlint lint --strict --quiet
+          fi
       - name: Unit tests and build
         run: swift test -c "$CONFIGURATION"
         env:
