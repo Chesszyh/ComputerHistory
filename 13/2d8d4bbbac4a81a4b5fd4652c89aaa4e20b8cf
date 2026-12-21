@@ -1,0 +1,21 @@
+.github/workflows/ci.yml
+  s_6aa6530b663dab::t_fe435e2724cf34 10,13-16
+Sources/computer-history/SummaryCommands.swift
+  s_6aa6530b663dab::t_5dc007221dab9b 164,167-168,235,245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "132d8d4bbbac4a81a4b5fd4652c89aaa4e20b8cf",
+  "prompts": {},
+  "sessions": {
+    "s_6aa6530b663dab": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a298b3-12a1-7562-9cfb-f37236d698c7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
