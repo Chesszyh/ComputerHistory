@@ -1,0 +1,18 @@
+CHANGELOG.md
+  h_a0b60935de1168 3-10
+CHANGELOG.zh.md
+  h_a0b60935de1168 3-10
+VERSION
+  h_a0b60935de1168 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6b52e61655bc4887cc0d4e3c9d3dd5a4ed764182",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
