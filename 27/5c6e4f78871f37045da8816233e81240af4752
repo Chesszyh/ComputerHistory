@@ -1,0 +1,20 @@
+AGENTS.md
+  h_a0b60935de1168 16-25,63-65
+CONTRIBUTING.md
+  h_a0b60935de1168 6,16-17,140,142
+Sources/ComputerHistoryCore/Summaries/NarrativeGenerator.swift
+  h_a0b60935de1168 60,72,643,651,654,660
+Sources/computer-history/CLIArguments.swift
+  h_a0b60935de1168 9-36,39-40,47-50,52-60,63,65-66,76,81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "275c6e4f78871f37045da8816233e81240af4752",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
