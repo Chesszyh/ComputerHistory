@@ -7,9 +7,6 @@ import Foundation
 /// 同时保留选项出现在子命令之前或之后的调用灵活性。
 struct CLIArguments {
     /// 判断指定命令行标志是否携带后继参数值。
-    ///
-    /// 使用编译期 `switch` 而非静态 `Set<String>` 字面量，避免旧版 Swift `-O`
-    /// 常量集合外提（`ObjectOutliner`）在混合长短字符串时产生哈希桶失配或解引用崩溃。
     private static func takesValue(_ option: String) -> Bool {
         switch option {
         case "--out",

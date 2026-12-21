@@ -161,10 +161,12 @@ enum SummaryCommands {
         )
         let overwrite = cli.has("--overwrite")
         let limit = cli.value(of: "--limit").flatMap(Int.init)
-        let outcomes: [NarrativeGenerator.Outcome]
+        // Swift 6.1 的优化构建会破坏此处在分支内直接构造的单元素结果数组。
+        var outcomes: [NarrativeGenerator.Outcome] = []
         do {
             if let day = cli.value(of: "--day") {
-                outcomes = [try generator.generate(day: day, overwrite: overwrite)]
+                let outcome = try generator.generate(day: day, overwrite: overwrite)
+                outcomes.append(outcome)
             } else if cli.has("--recent") {
                 outcomes = try generator.generateRecent(limit: limit, overwrite: overwrite)
             } else {
@@ -231,7 +233,7 @@ enum SummaryCommands {
             client: client
         )
         let overwrite = cli.has("--overwrite")
-        let outcomes: [MemoryGenerator.Outcome]
+        var outcomes: [MemoryGenerator.Outcome] = []
 
         if let segment = cli.value(of: "--segment") {
             do {
@@ -241,7 +243,7 @@ enum SummaryCommands {
                     previousMemoryPath: cli.has("--no-chain") ? nil : previous,
                     overwrite: overwrite
                 )
-                outcomes = [outcome]
+                outcomes.append(outcome)
             } catch {
                 warn("生成失败：\(error)")
                 exit(1)
