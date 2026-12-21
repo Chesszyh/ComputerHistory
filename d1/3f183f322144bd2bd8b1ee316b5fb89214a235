@@ -1,0 +1,27 @@
+docs/agent-skill.md
+  s_6aa6530b663dab::t_ba53fd4e6883f5 43,84,88-90,94
+skills/computerhistory-recall/SKILL.md
+  s_6aa6530b663dab::t_937e57deef53c6 28
+  s_6aa6530b663dab::t_63193568e80b62 23-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d13f183f322144bd2bd8b1ee316b5fb89214a235",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_6aa6530b663dab": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a298b3-12a1-7562-9cfb-f37236d698c7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
