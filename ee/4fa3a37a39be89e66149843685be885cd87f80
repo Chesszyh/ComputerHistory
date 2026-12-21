@@ -1,0 +1,25 @@
+Sources/computer-history/SummaryCommands.swift
+  s_6aa6530b663dab::t_300eb103aa4594 164
+  s_6aa6530b663dab::t_ab0f90f86992d5 165,168-169,236,246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ee4fa3a37a39be89e66149843685be885cd87f80",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_6aa6530b663dab": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a298b3-12a1-7562-9cfb-f37236d698c7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
