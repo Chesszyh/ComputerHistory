@@ -1,0 +1,192 @@
+.editorconfig
+  h_a0b60935de1168 1-23
+.github/workflows/ci.yml
+  h_a0b60935de1168 38-43
+.swift-format
+  h_a0b60935de1168 1-12
+.swiftlint.yml
+  h_a0b60935de1168 1-46
+CONTRIBUTING.md
+  h_a0b60935de1168 138-139
+README.md
+  h_a0b60935de1168 95
+Sources/ComputerHistoryCore/Accessibility/AXTextParser.swift
+  h_a0b60935de1168 65-68
+Sources/ComputerHistoryCore/Accessibility/AXTreeReader.swift
+  h_a0b60935de1168 71-73,75-78,82-83,85-91,145,159-166,267-278,280,282,286,289,346-347,349
+Sources/ComputerHistoryCore/Accessibility/AccessibilityActivation.swift
+  h_a0b60935de1168 4,36,77
+Sources/ComputerHistoryCore/Accessibility/AccessibilityMessaging.swift
+  h_a0b60935de1168 3,31-32
+Sources/ComputerHistoryCore/Accessibility/FrontmostApplication.swift
+  h_a0b60935de1168 6,145,204,206,223-225,227,320-323,326-327
+Sources/ComputerHistoryCore/Accessibility/InputListeningStatus.swift
+  h_a0b60935de1168 3,10-19,21,23-24,26,28-29,32-35,38-42
+Sources/ComputerHistoryCore/Accessibility/InputTap.swift
+  h_a0b60935de1168 234-238,250-251,253-254,256-257
+Sources/ComputerHistoryCore/Accessibility/UIElementRenderDifference.swift
+  h_a0b60935de1168 82-83,111-118,120-130,134-140,142-147,194-195,197-200,202-203,216,237,266-267,285,325,329-330,333-336
+Sources/ComputerHistoryCore/Accessibility/WindowTextReader.swift
+  h_a0b60935de1168 9-12,112-114
+Sources/ComputerHistoryCore/Collection/ActivityWatch.swift
+  h_a0b60935de1168 3,14,22,24-25,28-29,33-42,44-50,55,57-61,64,66-69,71-74,82,87-111,113-122,131-136,140-142,147,149-157,159-162,177-179
+Sources/ComputerHistoryCore/Collection/AwayPeriods.swift
+  h_a0b60935de1168 28,33,64-69,72,74-77
+Sources/ComputerHistoryCore/Collection/CollectionSession+Sampling.swift
+  h_a0b60935de1168 2,4-5,7,15-18,57-60,65-70,78-82,87-89,91-95,102-104,111-114,133,140-141,146-152,159,171-224,227-232,240-249,260-262,269-273,277-284,286-288,293-299,303-313,318-328,330-350,352-386,388,405-421,424-437,439-454,471-482,485-500,504-508,511-526,543-557,569-582,595-628,637-641,656-660,663-666,673-682,699-701,712-715,718-721,724-729,739,742-744,749,760-764,767-783
+Sources/ComputerHistoryCore/Collection/CollectionSession.swift
+  h_a0b60935de1168 1-590
+Sources/ComputerHistoryCore/Collection/CollectorConfig.swift
+  h_a0b60935de1168 93-102,104-109,112-113,116-120,130-140,205-209
+Sources/ComputerHistoryCore/Collection/CollectorLog.swift
+  h_a0b60935de1168 5-52,124,144,157-158
+Sources/ComputerHistoryCore/Collection/CollectorStatus.swift
+  h_a0b60935de1168 121-122,124,126-129,172-178
+Sources/ComputerHistoryCore/Collection/ObservationPolicy.swift
+  h_a0b60935de1168 99-106
+Sources/ComputerHistoryCore/Collection/SystemPowerObserver.swift
+  h_a0b60935de1168 6,13,34,43,55-61
+Sources/ComputerHistoryCore/Collection/TextInputTracker.swift
+  h_a0b60935de1168 28-29,58-71,93-95,106-107,116,123,129-135,138-140,144-147,149-154,162-164,167-172,176-181,186,204-205,207-262,268-269,271-272,278-281,284-286,289,291-304,306-307,313-315,319-333,335,337-346,348-355,358-360,362-365,368,371-372,400-404,416,421-427,440,442-456,461-463,466,469-475,480-481
+Sources/ComputerHistoryCore/Models/DeepSeekClient.swift
+  h_a0b60935de1168 3-4,65-71,87-91,134-135,145-151,153-166,207-217,220-231,238-252,260-354,356-422,424,459-471,473-486,490-504,507-521,538-596,601-603,612-615,623-624,626-629,634,648-649,655,658-660,662,665-670,674,677,679-689,695-697,702-703,707-708,717-721,725-728
+Sources/ComputerHistoryCore/Models/GenerationPowerState.swift
+  h_a0b60935de1168 24-25,34-35
+Sources/ComputerHistoryCore/Models/ModelAPIKey.swift
+  h_a0b60935de1168 3,6-10,16,20,24,28,33,39-45,50-57,60-66,69,74-78
+Sources/ComputerHistoryCore/Models/ModelCatalog.swift
+  h_a0b60935de1168 15-20
+Sources/ComputerHistoryCore/Models/ModelGroups.swift
+  h_a0b60935de1168 3-5,11-19,23,33-48,62-64,68-70,78-89,93,109-117,124-129,134-140,144-155,161,182-203,206-209,215-218,223-224,235-247,249-255,259-266,274-275,277-279,281-283,289-294,312-319,323-327,331-334,337-339,341,344,368-369,371-372,376-387,410-412,415,418-420,435-437,452-456,460-461,472-474,479-488,492,501-505,512-514
+Sources/ComputerHistoryCore/Models/ModelHealth.swift
+  h_a0b60935de1168 3,9,11-14,16,21-31,35-38
+Sources/ComputerHistoryCore/Models/ModelRequest.swift
+  h_a0b60935de1168 2,4,35-39,44-46,50-54,65-66,86,92-94,97-100,102,115,117,119,122-125,131-137
+Sources/ComputerHistoryCore/Models/ModelSettings.swift
+  h_a0b60935de1168 3,10-19,24-27,31,51-67,69-78,86-87,108-121,125-127,130-132,135-137,144-148,155,158-161,167,169-174,177,190-204,206-212
+Sources/ComputerHistoryCore/Storage/BehaviorRollup.swift
+  h_a0b60935de1168 4,56-58,103,121,138-142,165,212,223-230,297,414-417,424-426,433-434,438-442,452-454,458
+Sources/ComputerHistoryCore/Storage/BehaviorRollupFeatures.swift
+  h_a0b60935de1168 4,48-54,56-61,77,163-174,182-187,219-222
+Sources/ComputerHistoryCore/Storage/DateFormatting.swift
+  h_a0b60935de1168 1-173
+Sources/ComputerHistoryCore/Storage/EventArchive.swift
+  h_a0b60935de1168 19,31-33,36-37,149-150,153-154,178-179,186-201,203
+Sources/ComputerHistoryCore/Storage/GitHubBackup.swift
+  h_a0b60935de1168 2,4,8-13,15-16,20,26-30,32,40,46,48-54,56,58-60,64,67-77,82-93,96-98,100,102-103,106,109-111,115-120,131-133,139-140,144,154,157-163,172,174-181,184-186,188,190-191,193-196,200,203,205-208,212,218-221,224-228,230-231,237-242,244-246,248-252
+Sources/ComputerHistoryCore/Storage/SegmentPruner.swift
+  h_a0b60935de1168 10-14,31-38,41-48,54-57,59-61,65,67,70,75-84,89,93,95-99,104,108,114,116-121,128,130-131,139,144-148,154-213,215,218-224,226,232-235,240-242,247-249
+Sources/ComputerHistoryCore/Storage/SegmentWriter.swift
+  h_a0b60935de1168 42,53
+Sources/ComputerHistoryCore/Summaries/ActivityEvidence.swift
+  h_a0b60935de1168 40-43,63-68,73-80,82-120,122-128,130,132-138,140,142-162,165-169,171-174,177-178,180-222,392-398,415,418-420,422-423,425-427,431-432,434-436,439-440,444-445
+Sources/ComputerHistoryCore/Summaries/ActivityGrouping.swift
+  h_a0b60935de1168 2,4,9,12,24-33,48-78,82-109,114-117,134,139,141-145,162-164,171,180-248,251-252,254-255,258-259,261-284,287-308,310-317,319-320,322-427,430
+Sources/ComputerHistoryCore/Summaries/ActivityNarrative.swift
+  h_a0b60935de1168 65-73,75-78,92-93,95-100,102-112,118-119,151,200,203-204,206-208
+Sources/ComputerHistoryCore/Summaries/ActivityReport.swift
+  h_a0b60935de1168 3-5,7-13,15-18,25,36,42-50,52-56,58,64-69,71,73,75,77-78,83-86,89,95-101,104-106,118,121-123,125,129,133-134,138,141-142,146,148-156,159-161,165,169,171-182,184,188,191-194,196-202,208,210-212,219-220,222,226-232,234-235,242-244,246,248,252-254,257-282,284,287,289,291-292,297-299,302,306-313,315-318,320-328,330-425,427,429-455,457-465,467-482,484-504,506-507,510,517-519,521,525-528,530-531,541-561,566,568-569,571-574,577-582,586-588,591-599,607,611,613,618-627,640,642-647
+Sources/ComputerHistoryCore/Summaries/MemoryBatchSummary.swift
+  h_a0b60935de1168 9-12,22-24,26-28
+Sources/ComputerHistoryCore/Summaries/MemoryContextRejections.swift
+  h_a0b60935de1168 93-96,98
+Sources/ComputerHistoryCore/Summaries/MemoryGenerator.swift
+  h_a0b60935de1168 68,225-227,229-231,259,486-488,490-494,497-507,511,515
+Sources/ComputerHistoryCore/Summaries/MemoryIndex.swift
+  h_a0b60935de1168 51-57,62,65,67,92,144-167
+Sources/ComputerHistoryCore/Summaries/MemoryWriter.swift
+  h_a0b60935de1168 275
+Sources/ComputerHistoryCore/Summaries/NarrativeGenerator+PromptsAndParsing.swift
+  h_a0b60935de1168 1-357
+Sources/ComputerHistoryCore/Summaries/NarrativeGenerator.swift
+  h_a0b60935de1168 31-36,53-54,63-71,76-160,162-254,258-262,266-268,275,278,293-311,313-320,330-345,349,351,354-355,357-373,375-382,384-429,431-435,437-454,457-487,490-491,494-507,509-533,535,538-555,559-561,570-572,586-591,593-594,598-608,613-615,626-627,629,633-634,638-642,648,650-651,667,682,696-708,711-728,730-738
+Sources/ComputerHistoryCore/Summaries/NarrativePreview.swift
+  h_a0b60935de1168 3,37-42
+Sources/ComputerHistoryCore/Summaries/SummarySettings.swift
+  h_a0b60935de1168 83-85,87,107-113
+Sources/ComputerHistoryCore/Timeline/ConfigurationDrafts.swift
+  h_a0b60935de1168 3,6-12,15,23-28,37-40,46,64-72,76,103-106,109-114,138-142,164-175,177-178,182-196,202,243,250-279
+Sources/ComputerHistoryCore/Timeline/TimelineCorrections.swift
+  h_a0b60935de1168 3,9,11-13,16-22,27,29-31,34,36,38,44,46-49,51,55-56,60-64,68-73,76-81,86,100,103-114,117-121,127-157
+Sources/ComputerHistoryCore/Timeline/TimelineEdits.swift
+  h_a0b60935de1168 3,9,11-13,16,20,37-39,42-44,60-64,67-69,72-78,81,83-84,86-88,91,97,102,106-107
+Sources/ComputerHistoryCore/Timeline/TimelineLayout.swift
+  h_a0b60935de1168 32-33,37-40
+Sources/ComputerHistoryCore/Timeline/TraySnapshotLoader+Timeline.swift
+  h_a0b60935de1168 1-259
+Sources/ComputerHistoryCore/Timeline/TraySnapshotLoader.swift
+  h_a0b60935de1168 3-5,30-42,45-55,59,63-67,70,84-85,89,96,104,110,116-134,163-168,174,189-191,194,206-207,209-361,363,373-376,378-380,383,387-389,395,397-399,401,403-409,413,422-427,430,434-457,460-500,504,506,516-518,520,523-527,529-533,536-538,543,545-546,548-579,581-583,585-609,611-612,614-615,617-633,636,638-733,735-737,742,746,751
+Sources/computer-history-credentials/main.swift
+  h_a0b60935de1168 4-5,7-10,23
+Sources/computer-history-menubar/AttentionBanner.swift
+  h_a0b60935de1168 43
+Sources/computer-history-menubar/ComputerHistoryMenuBarApp.swift
+  h_a0b60935de1168 26,30-32,36-38,44-47,50,60
+Sources/computer-history-menubar/DesignTokens.swift
+  h_a0b60935de1168 10,25,50,52-54,64,69,71,74-78,83,87,102,132-133,137
+Sources/computer-history-menubar/DetailPane.swift
+  h_a0b60935de1168 1-332
+Sources/computer-history-menubar/ModelUsagePane.swift
+  h_a0b60935de1168 1-508
+Sources/computer-history-menubar/PanelNavigation.swift
+  h_a0b60935de1168 21
+Sources/computer-history-menubar/PermissionSetupPane.swift
+  h_a0b60935de1168 18-35,61-62,64,91
+Sources/computer-history-menubar/ReportsPane.swift
+  h_a0b60935de1168 55-61,63-65,82-89,189-195,204,253-254,257-267
+Sources/computer-history-menubar/RuntimeStatusViews.swift
+  h_a0b60935de1168 1-349
+Sources/computer-history-menubar/SettingsControls.swift
+  h_a0b60935de1168 1-487
+Sources/computer-history-menubar/SettingsPane.swift
+  h_a0b60935de1168 3-4,6-8,39-50,143,151-162,179-181,197-199,220-221,226-228,230-231,235,237-239,241-243,245,248-249,251-252,254-261,267-268,282-283,294-303,308-309,366,375,378-380,383-390,392-401,403-404,415-418,420-422,426-435,437-457,462-468,473-480,483-488,493-495,503-505,512-530,533-539,541-542,544-549,553-555,561-562,564-569,571-576,579-581,583-584,590-595,598-599,614-615,620-622,626-627,641-643,645-646,652-659,662-680,697-701,713-717,765-766,777-782,784-785,789-806,808-809,824-829,836-837,841-852,854-855,876-877,896-901,910-914,935-941,943-946
+Sources/computer-history-menubar/StatusModel+ReportsAndUsage.swift
+  h_a0b60935de1168 1-244
+Sources/computer-history-menubar/StatusModel+Settings.swift
+  h_a0b60935de1168 1-634
+Sources/computer-history-menubar/StatusModel+Timeline.swift
+  h_a0b60935de1168 1-449
+Sources/computer-history-menubar/StatusModel.swift
+  h_a0b60935de1168 2,4,7-13,33-34,40,57,61,63,65-72,75-78,80-84,87-92,95-120,122-137,140-144,147,150-154,159,164,167-168,171-172,187,190,206-210,212,217-219,223-229,231,233-235,240,242,246,248,250,264-266,269-270,273,277-280,282-346,349-350,353-356,360-364,372-377,381-383,390-392,417-424,435-436,475-480,495-497,500-505,510,512-513,528,549,558,560-561,564-570,573-578,580-581,584-595,598-602,604,607-608,611-613,617-618,631-632,636-643,647-653,656,666
+Sources/computer-history-menubar/StatusPanel.swift
+  h_a0b60935de1168 3,5,8,12,25,31,35,59,72-73,145-146,190,301,327-329,342
+Sources/computer-history-menubar/TimelineViews.swift
+  h_a0b60935de1168 1-918
+Sources/computer-history-menubar/TrashPane.swift
+  h_a0b60935de1168 1-99
+Sources/computer-history/CLIArguments.swift
+  h_a0b60935de1168 1-163
+Sources/computer-history/CollectCommand.swift
+  h_a0b60935de1168 1-456
+Sources/computer-history/MaintenanceCommands.swift
+  h_a0b60935de1168 1-223
+Sources/computer-history/SummaryCommands.swift
+  h_a0b60935de1168 1-311
+Sources/computer-history/SuperviseCommand.swift
+  h_a0b60935de1168 1-409
+Sources/computer-history/main.swift
+  h_a0b60935de1168 2,4,7,9-10,14-22,24-25,30-32,34,38-39,41-42,44-45,47-48,50-51,53-54,56-57,59-60,62-63,65-66,68-69,71-72,74-75,77-78,80-81,84-85
+Tests/ComputerHistoryCoreTests/CodeStyleTests.swift
+  h_a0b60935de1168 1-141
+Tests/ComputerHistoryCoreTests/ViewWiringTests.swift
+  h_a0b60935de1168 62-65
+docs/agent-skill.md
+  h_a0b60935de1168 90
+docs/collector.md
+  h_a0b60935de1168 17,21,63,309
+scripts/build-menubar-tests.py
+  h_a0b60935de1168 24-25
+scripts/test-menubar-panel.sh
+  h_a0b60935de1168 25-29,31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "201de2a3fab40d28e7f2843f7af0d888c8fc56cb",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
