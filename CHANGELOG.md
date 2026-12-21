@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 - 2026-12-21
+
+- Add local behavior rollups (`behavior-rollup`) that incrementally archive sealed segments and away periods to `behavior-rollup.jsonl` during supervision and before segment pruning, storing only bundle IDs, interaction counts, intervals, and hashed tokens without titles, URLs, or text bodies, and never sending them to models or remote backups. Change the default raw segment retention to 14 days.
+- Resolve missing `AXWindowNumber` values for foreground windows from Core Graphics on-screen window bounds for the same process (with unique title tie-breaking) without requiring Screen Recording permission.
+- Deduplicate short chat updates as whole entries so contact names remain paired with messages, and extract QQ private-chat titles and poke recipients for summaries.
+- Support pinning an activity inside a folded same-period card as the card title (saved per timeline mode), and preserve cursor position, selection, and IME composition while editing summary text.
+- Reorganize `ComputerHistoryCore` into domain directories, split CLI subcommands and menu bar views/models by responsibility, unify diagnostic logging, cached date formatters, and typography tokens, and add SwiftLint and unit-test style gates.
+
 ## 0.6.3 - 2026-12-11
 
 - Match the focused window for local OCR by process and bounds when its accessibility window number is unavailable.
