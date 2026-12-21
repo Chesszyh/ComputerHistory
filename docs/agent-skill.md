@@ -40,7 +40,7 @@ DSH 的 Skill 发现路径和安装接口尚未确认，因此不宣称已验证
 当相应提交已同步到公开仓库后，可执行：
 
 ```bash
-gh skill install Chesszyh/ComputerHistory-release skills/computerhistory-recall \
+gh skill install Chesszyh/ComputerHistory skills/computerhistory-recall \
   --pin main --agent codex --scope user
 ```
 
@@ -81,15 +81,17 @@ python3 skills/computerhistory-recall/scripts/query_history.py --help
 
 | 层级 | 读取范围 | 用途 |
 |---|---|---|
-| `summaries`（默认） | `memories/*.md`、`narrative.json`、`reports/daily/*.json`、`reports/weekly/*.json` | 先定位任务、日期和接续点 |
+| `summaries`（默认） | `memories/*.md`、自动叙述缓存 `narrative.json`、`reports/daily/*.json`、`reports/weekly/*.json` | 先定位任务、日期和接续点 |
 | `events` | `segments/*/events.jsonl` 或 `events.jsonl.gz` | 按需核对文本变化、点击目标、快捷键、选择及界面片段 |
 | `all` | 上述两层 | 已确定范围后的联合检索 |
 
-记忆按照 `MemoryWriter.fileName`／`MemoryIndex.parse` 的命名读取，支持旧的 UUID 后缀及当前文件名；只解析本项目生成的简单 frontmatter，不引入通用 YAML 解析器。此前上下文、用户特征及 Citations 引用小节不参与记忆正文匹配，避免把前驱活动归到当前时段。报告只查最终 `body` 与标题，不查完整 `material`。可读导出重复这些数据，本脚本不重复检索导出文件；也不读请求台账、配置、日志、回收站或分批缓存。菜单栏隐藏的记录可能仍存在于这些来源中；查询范围以表中数据为准。
+记忆按照 `MemoryWriter.fileName`／`MemoryIndex.parse` 的命名读取，支持旧的 UUID 后缀及当前文件名；只解析本项目生成的简单 frontmatter，不引入通用 YAML 解析器。此前上下文、用户特征及 Citations 引用小节不参与记忆正文匹配，避免把前驱活动归到当前时段。报告只查最终 `body` 与标题，不查完整 `material`。可读导出重复这些数据，本脚本不重复检索导出文件；也不读行为归档、请求台账、配置、日志、回收站或分批缓存。
+
+菜单栏会在自动叙述缓存上应用手动编辑、归属纠错、置顶和删除状态。脚本按表中来源查询，因此可能返回已在菜单栏隐藏的条目，标题和正文也可能与编辑后的显示不同。
 
 事件字段依据 [EventStreamRecord](../Sources/ComputerHistoryCore/Storage/EventStreamModels.swift) 提取。压缩段遵循 [EventArchive.eventsURL](../Sources/ComputerHistoryCore/Storage/EventArchive.swift) 的“同段优先原文”规则，不重复返回原文及归档。支持带偏移／小数秒的 RFC3339（标准互联网时间格式）及旧版从 2001-01-01 UTC 起算的数值日期。可选字段缺失保留未知；损坏 JSON 行、非法时间戳及损坏归档产生有界警告并继续查其他记录。目录或文件无法读取则非零退出，指出路径和权限问题，不静默切换根目录。
 
-`derived_memory`、`derived_narrative`、`derived_report` 表示派生内容，仍可能有模型归纳错误；`recorded_event` 表示直接记录。`generation` 尽可能保留模型／事实／失败状态，时间线缺少相应字段时保持未知。窗口出现、控件变化、点击或 Enter 按键不单独证明完成、保存或发送，AX 差分及 OCR 文本也可能缺少上下文。回答应结合多条证据，把 Agent 自己的推断单独说明。
+`derived_memory`、`derived_narrative`、`derived_report` 表示派生内容，仍可能有模型归纳错误；`recorded_event` 表示直接记录。`generation` 尽可能保留模型／事实／失败状态。时间线结果的 `generation` 为 `unknown`，源文件中的 `generationMode` 只记录归纳方式。窗口出现、控件变化、点击或 Enter 按键不单独证明完成、保存或发送，AX 差分及 OCR 文本也可能缺少上下文。回答应结合多条证据，把 Agent 自己的推断单独说明。
 
 ## 隐私边界与限制
 
