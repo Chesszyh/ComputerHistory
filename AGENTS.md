@@ -15,9 +15,9 @@
 |---|---|
 | `Sources/ComputerHistoryCore/Accessibility` | `AXTreeReader`、`FrontmostApplication`、`InputTap`、`WindowTextReader` 等：macOS 辅助功能、输入监听与本地窗口文字识别；系统访问集中在这些模块，避免散入解析和渲染逻辑。 |
 | `Sources/ComputerHistoryCore/Collection` | `CollectionSession`、`TextInputTracker`、`CollectorConfig`、`CollectorSupervisor`、`CollectorLog` 等：采集状态、上下文归属、配置策略、进程身份与监督生命周期；改变状态时同时检查尚未写出的缓冲和差分。 |
-| `Sources/ComputerHistoryCore/Storage` | `SegmentWriter`、`SegmentPruner`、`EventArchive`、`BehaviorRollup`、`DateFormatting` 等：事件持久化、封口、保留策略、本地行为归档与共享日期格式化缓存；不能以清理或重试覆盖已有记录。 |
+| `Sources/ComputerHistoryCore/Storage` | `SegmentWriter`、`SegmentPruner`、`EventArchive`、`BehaviorRollup`、`GitHubBackup`、`DateFormatting` 等：事件持久化、封口、保留策略、本地行为归档、可选私有备份与共享日期格式化缓存；不能以清理或重试覆盖已有记录。 |
 | `Sources/ComputerHistoryCore/Models` | `DeepSeekClient`、`ModelSettings`、`ModelGroups`、`ModelAPIKey`、`ModelBudgetIndex` 等：模型端点、任务模板、预算与请求台账，以及同钥匙串助手的管道通信；保持外发入口可识别、可禁用。 |
-| `Sources/ComputerHistoryCore/Summaries` | `MemoryGenerator`、`NarrativeGenerator`、`ActivityGrouping`、`ActivityReport`、`GitHubBackup` 等：十分钟记忆、活动归属与叙述、日报周报、材料导出及可选私有备份。 |
+| `Sources/ComputerHistoryCore/Summaries` | `MemoryGenerator`、`NarrativeGenerator`、`ActivityGrouping`、`ActivityReport` 等：十分钟记忆、活动归属与叙述、日报周报与材料导出。 |
 | `Sources/ComputerHistoryCore/Timeline` | `TraySnapshotLoader`、`TimelineLayout`、`TimelineEdits`、`TimelineCorrections`、`ConfigurationDrafts` 等：菜单栏增量快照、卡片布局、用户编辑纠错与设置草稿校验。 |
 | `Sources/computer-history` | `main`、`CLIArguments`、`CollectCommand`、`SuperviseCommand`、`SummaryCommands`、`MaintenanceCommands`：命令解析、运行编排和退出状态；新增带值选项须在 `CLIArguments.takesValue` 登记，业务规则尽量由核心模块承担。 |
 | `Sources/computer-history-menubar` | `StatusPanel`、`TimelineViews`、`DetailPane`、`ReportsPane`、`ModelUsagePane`、`SettingsPane`、`StatusModel+*`、`DesignTokens` 等：状态、时间线与用户操作；不能在界面刷新中隐式启动采集或模型请求。 |
@@ -34,7 +34,7 @@
 - 尽可能在读取敏感控件值前应用观测策略。缺少 URL、安全输入状态或其他上下文不能被描述为“已确认安全”。
 - 暂停必须阻止采样、事件写入及调试内容输出，清理不能跨暂停沿用的缓冲；恢复需重建基线。不要把暂停宣传为内容擦除。
 - 缺省配置和错误配置是不同状态。错误隐私字段不能静默退回更宽的采集范围，错误信息应指出字段或文件及修复方式。
-- 默认测试、日志、示例、截图和问题反馈不得包含真实活动、密钥或个人路径。截断文本不等于脱敏。
+- 常规测试和文档示例使用合成数据。本机诊断日志只保留定位问题所需的信息，禁止记录密钥。对外提供日志、截图或问题反馈前，移除真实活动、密钥和个人路径。截断文本不等于脱敏。
 
 ### 状态与持久化
 
@@ -50,12 +50,12 @@
 
 - 按改动影响选择验证，命令见 [CONTRIBUTING](CONTRIBUTING.md)。纯文档修改检查事实与链接，无需重复所有测试。
 - 生命周期、配置、进程、锁和持久化修复应加入真实状态转换或故障场景回归；优先先复现，再修复。
-- 涉及进程控制、监督或优化构建语义时，验证 Debug 和 Release。报告实际运行结果，包括跳过项，不能将跳过写成通过。
+- 涉及进程控制、监督或优化构建语义时，验证 Debug 和 Release。若故障仅出现在 CI，用实际失败的工具链和构建配置复测原用例。报告实际运行结果与跳过项。
 - 测试只使用临时目录、合成输入和测试拥有的进程。模型调用使用本地模拟服务；私有样本必须显式指定，不自动发现个人历史目录。
-- 不因验证代码而重启、停止、清理或升级真实服务。操作真实运行环境须有任务授权，且应分别核实配置、运行实例和结果。
-- 本机修改通过验证后，自动构建并重载受影响的运行实例，保留现有配置与历史，并核实新进程身份及运行结果；用户另有指令时以当前指令为准。
+- 测试期间不重启、停止、清理或升级真实服务。真实环境操作依照任务授权。
+- 产品代码改动通过验证后，若影响本机已安装且正在运行的实例，默认按 [本地安装流程](CONTRIBUTING.md#本地构建与安装版) 构建、签名并重载受影响的实例，保留配置、历史和已授权的钥匙串助手，并核实新进程身份及运行结果。用户另有指令时以当前指令为准。文档、测试和 CI 配置的改动不触发本机重载。
 - 菜单栏构建和静态检查不能替代交互验收；没有执行的 GUI 或系统权限场景要明确说明。
-- 修改总结或时间线后，最终交付前检查实际展示的总结质量：核对动作、对象、关键内容及所属时段；事件数量、应用列表不能充当活动总结。已有优质摘要应保留，真实样本只在用户授权的范围内只读检查。
+- 修改总结或时间线后，用合成材料核对实际展示的动作、对象、关键内容和所属时段。事件数量和应用列表不能充当活动总结，已有优质摘要应保留。需要检查真实样本时，仅在用户授权范围内只读检查。
 
 ## 代码与文档
 
@@ -73,6 +73,7 @@
 - 按完整行为组织提交。提交说明只写最终行为和理解它所必需的信息，不复述试错过程。
 - 提交前检查差异与敏感内容；不要提交密钥、真实活动、构建目录或私人研究材料。尊重 [LICENSE](LICENSE) 与 [来源说明](docs/provenance.md)。
 - 本地提交、远端推送、CI（持续集成）通过和服务部署是不同状态，交付时分别报告。推送与发布以任务授权为准，已有授权不重复询问。
+- 本仓库的公开产品发布按 [CI 与版本发布](CONTRIBUTING.md#ci-与版本发布) 操作。完整 CI 通过后，用同次运行的产物执行 [发布工作流](.github/workflows/release.yml)，并核实发布标签指向受测提交、发行包可下载。
 - 若工作涉及私有开发仓库到公开仓库的发布，使用经审核的文件允许清单、固定源提交和独立公开历史；不得直接推送私有祖先、镜像全部引用或公开私人台账。
 - 后续公开更新保留公开历史和公开侧贡献。发现目标漂移先核对差异，不盲目覆盖或删除；推送前后核实目标分支和提交。
 - 未验证的能力写成限制或待验证项，不把凭据扫描零发现、构建成功或本地测试通过当作完整安全保证。
