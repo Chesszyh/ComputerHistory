@@ -6,58 +6,64 @@ import Foundation
 /// 显式消费带值选项的参数值，避免路径或日期参数值恰好与子命令同名时误触发其他子命令，
 /// 同时保留选项出现在子命令之前或之后的调用灵活性。
 struct CLIArguments {
-    private static let valueOptionNames: Set<String> = [
-        "--out",
-        "--preview-out",
-        "--seconds",
-        "--request",
-        "--kind",
-        "--day",
-        "--format",
-        "--file",
-        "--repository",
-        "--limit",
-        "--memories",
-        "--granularity",
-        "--segment",
-        "--since",
-        "--retry-delay",
-        "--memorize-interval",
-        "--memorize-batch",
-    ]
+    /// 判断指定命令行标志是否携带后继参数值。
+    ///
+    /// 使用编译期 `switch` 而非静态 `Set<String>` 字面量，避免旧版 Swift `-O`
+    /// 常量集合外提（`ObjectOutliner`）在混合长短字符串时产生哈希桶失配或解引用崩溃。
+    private static func takesValue(_ option: String) -> Bool {
+        switch option {
+        case "--out",
+            "--preview-out",
+            "--seconds",
+            "--request",
+            "--kind",
+            "--day",
+            "--format",
+            "--file",
+            "--repository",
+            "--limit",
+            "--memories",
+            "--granularity",
+            "--segment",
+            "--since",
+            "--retry-delay",
+            "--memorize-interval",
+            "--memorize-batch":
+            return true
+        default:
+            return false
+        }
+    }
 
     let raw: [String]
-    private let tokens: Set<String>
-    private let optionValues: [String: String]
+    private let standaloneTokens: [String]
+    private let optionPairs: [(flag: String, value: String)]
 
     static let defaultRoot = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".computer-history")
 
     init(arguments: [String] = Array(CommandLine.arguments.dropFirst())) {
         self.raw = arguments
-        var parsedTokens: Set<String> = []
-        var parsedValues: [String: String] = [:]
-        var index = arguments.startIndex
-        while index < arguments.endIndex {
+        var tokens: [String] = []
+        var pairs: [(flag: String, value: String)] = []
+        var index = 0
+        while index < arguments.count {
             let current = arguments[index]
-            parsedTokens.insert(current)
-            if Self.valueOptionNames.contains(current) {
-                let next = arguments.index(after: index)
-                if next < arguments.endIndex {
-                    let candidate = arguments[next]
-                    if parsedValues[current] == nil {
-                        parsedValues[current] = candidate
-                    }
-                    if !candidate.hasPrefix("--") {
-                        index = arguments.index(after: next)
-                        continue
-                    }
+            tokens.append(current)
+            if Self.takesValue(current), index + 1 < arguments.count {
+                let candidate = arguments[index + 1]
+                if !pairs.contains(where: { $0.flag == current }) {
+                    pairs.append((current, candidate))
+                }
+                if !candidate.hasPrefix("--") {
+                    index += 2
+                    continue
                 }
             }
-            index = arguments.index(after: index)
+            index += 1
         }
-        self.tokens = parsedTokens
-        self.optionValues = parsedValues
+        self.standaloneTokens = tokens
+        self.optionPairs = pairs
     }
 
     var isEmpty: Bool { raw.isEmpty }
@@ -67,12 +73,12 @@ struct CLIArguments {
     var isSupervisedChild: Bool { raw.last == SupervisedLifetime.argument }
 
     func has(_ token: String) -> Bool {
-        tokens.contains(token)
+        standaloneTokens.contains(token)
     }
 
     /// 取 `--flag value` 形态的参数值（第一个匹配项）。
     func value(of flag: String) -> String? {
-        optionValues[flag]
+        optionPairs.first(where: { $0.flag == flag })?.value
     }
 
     /// 解析 `--out`，缺省用默认目录 `~/.computer-history`。

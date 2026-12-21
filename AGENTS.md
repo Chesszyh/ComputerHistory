@@ -13,14 +13,16 @@
 
 | 位置 | 职责与修改原则 |
 |---|---|
-| `Sources/ComputerHistoryCore` | 事件模型、采样编排、策略、存储、进程控制和摘要生成。可离线验证的逻辑放在此处。 |
-| `AXTreeReader`、`FrontmostApplication`、`InputTap`、`WindowTextReader` | macOS 辅助功能、输入监听与本地窗口文字识别；系统访问集中在这些模块，避免散入解析和渲染逻辑。 |
-| `CollectionSession`、`TextInputTracker` | 采集状态、上下文归属与文本变化；改变状态时同时检查尚未写出的缓冲和差分。 |
-| `SegmentWriter`、`SegmentPruner` | 事件持久化、封口和保留策略；不能以清理或重试覆盖已有记录。 |
-| `MemoryGenerator`、`NarrativeGenerator`、`DeepSeekClient` | 派生记忆与可选模型调用；保持外发入口可识别、可禁用。 |
-| `Sources/computer-history` | 命令解析、运行编排和退出状态；业务规则尽量由核心模块承担。 |
-| `Sources/computer-history-menubar` | 状态、时间线与用户操作；不能在界面刷新中隐式启动采集或模型请求。 |
-| `Tests`、`scripts` | 合成数据回归及进程集成验证；脚本复用核心的身份与控制机制。 |
+| `Sources/ComputerHistoryCore/Accessibility` | `AXTreeReader`、`FrontmostApplication`、`InputTap`、`WindowTextReader` 等：macOS 辅助功能、输入监听与本地窗口文字识别；系统访问集中在这些模块，避免散入解析和渲染逻辑。 |
+| `Sources/ComputerHistoryCore/Collection` | `CollectionSession`、`TextInputTracker`、`CollectorConfig`、`CollectorSupervisor`、`CollectorLog` 等：采集状态、上下文归属、配置策略、进程身份与监督生命周期；改变状态时同时检查尚未写出的缓冲和差分。 |
+| `Sources/ComputerHistoryCore/Storage` | `SegmentWriter`、`SegmentPruner`、`EventArchive`、`BehaviorRollup`、`DateFormatting` 等：事件持久化、封口、保留策略、本地行为归档与共享日期格式化缓存；不能以清理或重试覆盖已有记录。 |
+| `Sources/ComputerHistoryCore/Models` | `DeepSeekClient`、`ModelSettings`、`ModelGroups`、`ModelAPIKey`、`ModelBudgetIndex` 等：模型端点、任务模板、预算与请求台账，以及同钥匙串助手的管道通信；保持外发入口可识别、可禁用。 |
+| `Sources/ComputerHistoryCore/Summaries` | `MemoryGenerator`、`NarrativeGenerator`、`ActivityGrouping`、`ActivityReport`、`GitHubBackup` 等：十分钟记忆、活动归属与叙述、日报周报、材料导出及可选私有备份。 |
+| `Sources/ComputerHistoryCore/Timeline` | `TraySnapshotLoader`、`TimelineLayout`、`TimelineEdits`、`TimelineCorrections`、`ConfigurationDrafts` 等：菜单栏增量快照、卡片布局、用户编辑纠错与设置草稿校验。 |
+| `Sources/computer-history` | `main`、`CLIArguments`、`CollectCommand`、`SuperviseCommand`、`SummaryCommands`、`MaintenanceCommands`：命令解析、运行编排和退出状态；新增带值选项须在 `CLIArguments.takesValue` 登记，业务规则尽量由核心模块承担。 |
+| `Sources/computer-history-menubar` | `StatusPanel`、`TimelineViews`、`DetailPane`、`ReportsPane`、`ModelUsagePane`、`SettingsPane`、`StatusModel+*`、`DesignTokens` 等：状态、时间线与用户操作；不能在界面刷新中隐式启动采集或模型请求。 |
+| `Sources/computer-history-credentials` | 独立签名的钥匙串读写助手，不依赖业务模块；升级默认保留已授权二进制，修改协议前须显式安排迁移。 |
+| `Tests`、`scripts` | 合成数据回归、代码规范门禁（`CodeStyleTests`）及进程与原生面板集成验证；脚本复用核心的身份与控制机制。 |
 
 新增能力优先扩展现有职责明确的模块。只有实际调用边界需要时才增加抽象、配置项或兼容层，不为假设中的未来平台搭建框架。
 
@@ -58,7 +60,9 @@
 ## 代码与文档
 
 - 优先小而完整的修改，覆盖必要调用点；不要混入无关格式化或重构。
-- 注释只解释代码中不明显的原因、约束和平台差异，不保留中间尝试。
+- 遵守 [.editorconfig](.editorconfig)、[.swift-format](.swift-format)、[.swiftlint.yml](.swiftlint.yml) 与 `CodeStyleTests` 规范门禁：禁止同行分号压行（`;`）、巨型单文件与超长函数，按职责拆分视图、状态扩展与处理步骤。
+- 复用统一基础设施：核心库诊断输出通过 `CollectorDiagnostics`（不直写 `FileHandle.standardError`），日期格式化与解析复用线程安全的 `DateFormatting`，菜单栏字号与间距使用 `DesignTokens`（不裸写 `.font(.system(...))`），CoreFoundation 桥接使用 `CFGetTypeID` 校验替代 `as!` 强转。
+- 源码注释与公开文档注释（`///`）统一使用中文；注释只解释代码中不明显的原因、约束和平台差异，不保留中间尝试。
 - 用户可见文字说明最终行为。界面保持简洁，不把开发任务说明写入产品副标题。
 - 每项事实有一个权威位置：使用流程在 README，采集和配置契约在 `docs/collector.md`，隐私边界在 `docs/privacy.md`，开发验证在 CONTRIBUTING。其他文档链接到它，不复制容易失效的表格。
 - 版本、默认值、事件类型和当前部署状态优先指向负责它的代码或查询命令，不手工复制成长期不变的事实。

@@ -3,6 +3,7 @@
 使用 macOS 和 Swift 6。核心逻辑位于 `Sources/ComputerHistoryCore`；命令行和菜单栏是独立可执行目标。Swift Package Manager 清单见 `Package.swift`。产品代码、测试和文档在 [ComputerHistory-release](https://github.com/Chesszyh/ComputerHistory-release) 的 `main` 分支维护。
 
 ```bash
+swiftlint lint --strict
 swift test
 bash scripts/build.sh -c release
 python3 scripts/test-process-control.py .build/debug/computer-history
@@ -11,6 +12,8 @@ python3 scripts/test-menubar-startup.py .build/release/computer-history-menubar
 python3 scripts/test-collector-power.py .build/release/computer-history
 python3 scripts/test-collector-logs.py .build/release/computer-history
 ```
+
+代码格式与可读性规则由根目录的 `.editorconfig`、`.swift-format`、`.swiftlint.yml` 以及 `swift test` 中的 `CodeStyleTests` 共同约束，拦截分号压行、超长文件与函数、核心库直写 `standardError` 以及绕过 `DesignTokens` 的硬编码字号。
 
 休眠回归向测试拥有的采集器注入电源通知，不切换本机电源或前台。日志回归使用并发编号行验证裁剪与追加，还检查前台监督、脱离终端及继承日志文件描述符时的输出。进程测试须以普通用户运行，权限拒绝场景不支持 root。测试拥有自己的临时目录和子进程，不应修改真实运行服务。常规测试不访问个人历史；只有显式设置 `COMPUTER_HISTORY_SAMPLES` 才启用三项私有样本兼容性测试，其断言针对维护者的数据集，不适用于任意小样本。
 
@@ -134,9 +137,9 @@ bash scripts/test-menubar-panel.sh scripts/test-accessibility-relaunch.swift --c
 bin="$(swift build -c release --show-bin-path)"
 probe="$bin/ax-timeout-test"
 interposer="$bin/ax-timeout-test.dylib"
+menubar_sources=($(ls Sources/computer-history-menubar/*.swift | grep -v ComputerHistoryMenuBarApp.swift))
 swiftc -O -parse-as-library -D AX_TIMEOUT_MENUBAR -I "$bin" scripts/test-accessibility-timeout.swift \
-  Sources/computer-history-menubar/{DesignTokens,AttentionBanner,PanelNavigation,PermissionSetupPane}.swift \
-  Sources/computer-history-menubar/StatusModel*.swift "$bin/ComputerHistoryCore.o" -o "$probe"
+  "${menubar_sources[@]}" "$bin/ComputerHistoryCore.o" -o "$probe"
 local-codesign --identifier xyz.chesszyh.computer-history.panel-test "$probe"
 clang -dynamiclib -framework ApplicationServices scripts/test-accessibility-timeout-interpose.c -o "$interposer"
 local-codesign --identifier xyz.chesszyh.computer-history.ax-fixture-interpose "$interposer"
