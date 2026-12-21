@@ -1,0 +1,26 @@
+AGENTS.md
+  s_6aa6530b663dab::t_72ed3e4cc89e9f 18,20,53,76
+  s_6aa6530b663dab::t_8ca779d89cea06 37
+  s_6aa6530b663dab::t_37f1ac92a486e0 55-56,58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "938db7616574cbec2e0c2eddc444fd0311e6cab6",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_6aa6530b663dab": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a298b3-12a1-7562-9cfb-f37236d698c7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
