@@ -1,0 +1,24 @@
+scripts/make-tray-fixture.py
+  s_030e7b295306de::t_6e1352863a451e 29-30,32-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ba9d989e571127349ece93e6298a50e20d9bf861",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_030e7b295306de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29cec-c42c-73f1-9e74-658f60f7030d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
