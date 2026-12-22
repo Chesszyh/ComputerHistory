@@ -26,9 +26,16 @@ for i in range(125):
     if i < 120:
         segment = args.out / 'segments' / segment_id
         segment.mkdir(parents=True)
-        (segment / 'events.jsonl').write_bytes(block)
+        events = segment / 'events.jsonl'
+        events.write_bytes(block)
         if i < 119:
-            (segment / 'metadata.json').write_text(json.dumps({'eventCount': repeats}))
+            (segment / 'metadata.json').write_text(json.dumps({
+                'id': segment_id,
+                'startedAt': at.isoformat(),
+                'eventCount': repeats,
+                'suppressedEventCount': 0,
+                'eventsPath': str(events.resolve()),
+            }))
     name = f'{segment_id}-1234-10min-memory-summary.md'
     names.append(name)
     (memories / name).write_text(
