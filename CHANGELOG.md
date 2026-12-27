@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 - 2026-12-27
+
+- Privacy and local governance: add byte-level text redaction (`SensitiveTextRedactor`) before persistence and multilingual private/incognito window blocking (`PrivateBrowsingDetector`); add `outboundPrivacyLevel` and untrusted-input boundary markers for summaries and reports; add timed pause and cascading local history deletion (`clear`), plus a dedicated Privacy & Cleanup settings tab consolidating recent-activity governance and a Danger Zone with explicit scope lists and two-step confirmation.
+- Derived search index, weekly insights, and read-only MCP: add a local SQLite FTS5 derived search index (`search-index` / `search`) with per-document hash incremental sync (v2) and SQL pushdown in the Agent Skill, zero-model 7-day behavioral insights (`insights`), and a zero-dependency stdio JSON-RPC 2.0 read-only MCP server (`mcp`).
+- Long-term memory, local model discovery, and observability: add structured activity entity extraction, long-term memory with three-tier sleep consolidation (`consolidate`), and optional sandboxed read-only agent deep summaries (`--agent`); add local Ollama / LM Studio model discovery (`discover-models`), a redacted diagnostic ledger and report exporter (`diagnose`), graded model-failure notification deduplication, and battery/thermal adaptive pacing.
+- Menu bar responsiveness and hot-path performance: add a ScreenCaptureKit timeout watchdog and shareable-content cache, supervisor and screen-lock TTL caches, `AXTextArea`-scoped visible-range checks, reused JSON encoders with zero-copy redaction fast paths, `O_APPEND` ledger writes with lazy trimming, and lightweight list decoding; align pending backlog counts and manual "Generate Now" to the recent window using the real `GenerationLock` probe, move redacted diagnosis copy off the main thread, and keep the status popover at a fixed height.
+- Packaging and documentation: extend `package-release.sh` with `--require-signing`, `--dmg`, deep strict app signature verification, and a temp-dir smoke test; add module postmortems under `docs/postmortem/` and a before-commit documentation sync checklist.
+
 ## 0.7.0 - 2026-12-21
 
 - Add local behavior rollups (`behavior-rollup`) that incrementally archive sealed segments and away periods to `behavior-rollup.jsonl` during supervision and before segment pruning, storing only bundle IDs, interaction counts, intervals, and hashed tokens without titles, URLs, or text bodies, and never sending them to models or remote backups. Change the default raw segment retention to 14 days.
