@@ -69,6 +69,7 @@ final class StatusModel: ObservableObject {
         case routing = "分配"
         case collector = "采集"
         case backup = "备份"
+        case privacy = "清理"
         case access = "授权"
     }
 
@@ -163,6 +164,9 @@ final class StatusModel: ObservableObject {
     @Published var summarySettingsError: String?
     @Published var effectiveTimelineMode: SummarySettings.TimelineMode = .continuous
     @Published var timelineMode: SummarySettings.TimelineMode = .continuous
+    @Published var outboundPrivacyLevel: SummarySettings.OutboundPrivacyLevel = .redactedFull
+    @Published var localModelMessage: String?
+    @Published var recentTargets = RecentActivityTargets()
     @Published var showsTimelineRecalculation = false
     @Published var timelineSettingsLoaded = false
     @Published var timelineRebuilding = false
@@ -248,6 +252,14 @@ final class StatusModel: ObservableObject {
     @Published var copiedDetail = false
     /// 刚请求过立即生成。
     @Published var flushRequested = false
+    /// 后台是否存在持锁中的记忆或叙述生成任务。
+    @Published var isGenerating = false
+    /// 刚复制过脱敏诊断摘要。
+    @Published var copiedDiagnosis = false
+    /// Danger Zone 数据清理状态与反馈。
+    @Published var isClearingHistory = false
+    @Published var clearHistoryMessage: String?
+    @Published var clearHistoryError: String?
     /// 侧栏详情。为 nil 时面板保持单栏宽度。
     @Published var detail: DetailContent? {
         didSet {
@@ -440,6 +452,7 @@ final class StatusModel: ObservableObject {
             if !showHistory {
                 let indicator = await loader.indicatorStatus(root: root)
                 let control = await Task.detached { CollectorControl.load(root: root) }.value
+                let generating = await Task.detached { GenerationLock.isGenerating(root: root) }.value
                 guard let self, !self.stopped else { return }
                 if !self.panelVisible {
                     var status = self.status
@@ -449,6 +462,7 @@ final class StatusModel: ObservableObject {
                     status.data.lastWriteAt = indicator.data.lastWriteAt
                     if status != self.status { self.status = status }
                     if self.control != control { self.control = control }
+                    if self.isGenerating != generating { self.isGenerating = generating }
                     self.refreshLive()
                 }
                 self.finishRefresh()
@@ -464,9 +478,11 @@ final class StatusModel: ObservableObject {
             self.applyTimeline(snapshot, complete: true)
             let health = await Task.detached { ModelHealth.load(root: root) }.value
             let enabled = await Task.detached { (try? BackupSettings.load(root: root))?.enabled ?? false }.value
+            let generating = await Task.detached { GenerationLock.isGenerating(root: root) }.value
             guard !self.stopped else { return }
             if self.modelFailure != health?.error { self.modelFailure = health?.error }
             if self.effectiveBackupEnabled != enabled { self.effectiveBackupEnabled = enabled }
+            if self.isGenerating != generating { self.isGenerating = generating }
             self.finishRefresh()
         }
     }
@@ -608,9 +624,27 @@ final class StatusModel: ObservableObject {
         flushRequested || control.flushRequested
     }
 
+    static func isRecentBacklogDate(
+        _ date: Date,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Bool {
+        let startOfToday = calendar.startOfDay(for: now)
+        let startOfYesterday = calendar.date(byAdding: .day, value: -1, to: startOfToday) ?? startOfToday
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now
+        return date >= startOfYesterday && date < tomorrow
+    }
+
     var unmergedSummaryCount: Int {
-        allTimelineGroups.flatMap(\.items).reduce(0) { count, item in
-            count + ((!item.isAway && !item.isNarrative) ? 1 : 0)
+        let now = Date()
+        let calendar = Calendar.current
+        return allTimelineGroups.flatMap(\.items).reduce(0) { count, item in
+            let isPending = !item.isAway && !item.isNarrative && Self.isRecentBacklogDate(
+                item.timestamp,
+                now: now,
+                calendar: calendar
+            )
+            return count + (isPending ? 1 : 0)
         }
     }
 
@@ -657,6 +691,21 @@ final class StatusModel: ObservableObject {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
+    }
+
+    func copyRedactedDiagnosis() {
+        let targetRoot = root
+        let cachedData = status.data
+        Task { [weak self] in
+            let text = await Task.detached(priority: .userInitiated) {
+                DiagnosticReport.render(root: targetRoot, cachedStatusData: cachedData)
+            }.value
+            guard let self, !self.stopped else { return }
+            self.writeToPasteboard(text)
+            self.copiedDiagnosis = true
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if !self.stopped { self.copiedDiagnosis = false }
+        }
     }
 }
 

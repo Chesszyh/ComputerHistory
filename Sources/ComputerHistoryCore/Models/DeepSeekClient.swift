@@ -252,7 +252,14 @@ public struct DeepSeekClient: Sendable {
                   response.finishReason != "length" else {
                 throw ClientError.malformedResponse("主模型返回空内容或输出截断")
             }
-            if let root { try ModelHealth.record(root: root, error: nil, usedFallback: false) }
+            if let root {
+            try ModelHealth.record(
+                root: root,
+                error: nil,
+                usedFallback: false,
+                configFingerprint: generationIdentity
+            )
+        }
             return response
         } catch ClientError.budgetExceeded(let message) {
             throw ClientError.budgetExceeded(message)
@@ -351,7 +358,13 @@ public struct DeepSeekClient: Sendable {
         }
         guard let secondary = settings?.fallback else {
             if let root, rejectedPrimaryID == nil {
-                try ModelHealth.record(root: root, error: primaryError, usedFallback: false)
+                try ModelHealth.record(
+                    root: root,
+                    error: primaryError,
+                    usedFallback: false,
+                    failureKind: ModelHealth.classify(error: primaryFailure),
+                    configFingerprint: generationIdentity
+                )
             }
             throw primaryFailure
         }
@@ -408,7 +421,14 @@ public struct DeepSeekClient: Sendable {
                   response.finishReason != "length" else {
                 throw ClientError.malformedResponse("降级模型返回空内容或输出截断")
             }
-            if let root { try ModelHealth.record(root: root, error: nil, usedFallback: true) }
+            if let root {
+                try ModelHealth.record(
+                    root: root,
+                    error: nil,
+                    usedFallback: true,
+                    configFingerprint: generationIdentity
+                )
+            }
             return response
         } catch ClientError.budgetExceeded(let message) {
             throw ClientError.budgetExceeded(message)
@@ -416,13 +436,40 @@ public struct DeepSeekClient: Sendable {
             if case ClientError.sleepDeferred = error { throw error }
             if rejectedPrimaryID != nil, case ClientError.previouslyRejectedContext = error { throw error }
             try powerState.check(powerRevision)
-            let message = "主模型：\(primaryError)；降级模型：\(error)"
-            if let root { try ModelHealth.record(root: root, error: message, usedFallback: true) }
-            if case ClientError.malformedResponse = primaryFailure, case ClientError.malformedResponse = error {
-                throw ClientError.malformedResponse(message)
-            }
-            throw ClientError.transport(message)
+            throw try recordFallbackFailure(
+                root: root,
+                primaryFailure: primaryFailure,
+                primaryError: primaryError,
+                secondaryFailure: error
+            )
         }
+    }
+
+    private func recordFallbackFailure(
+        root: URL?,
+        primaryFailure: Error,
+        primaryError: String,
+        secondaryFailure: Error
+    ) throws -> Error {
+        let message = "主模型：\(primaryError)；降级模型：\(secondaryFailure)"
+        if let root {
+            let primaryKind = ModelHealth.classify(error: primaryFailure)
+            let secondaryKind = ModelHealth.classify(error: secondaryFailure)
+            let combinedKind: ModelHealth.FailureKind =
+                (primaryKind == .hard || secondaryKind == .hard) ? .hard : .transient
+            try ModelHealth.record(
+                root: root,
+                error: message,
+                usedFallback: true,
+                failureKind: combinedKind,
+                configFingerprint: generationIdentity
+            )
+        }
+        if case ClientError.malformedResponse = primaryFailure,
+           case ClientError.malformedResponse = secondaryFailure {
+            return ClientError.malformedResponse(message)
+        }
+        return ClientError.transport(message)
     }
 
     private func completeRoute(id: String, fallbackOf: String? = nil, system: String, user: String,
@@ -535,9 +582,11 @@ public struct DeepSeekClient: Sendable {
         let startedUptime = ProcessInfo.processInfo.systemUptime
         let pricing = settings?.pricing
         if let root { try spendingLimit?.check(root: root, at: started) }
+        let redaction = SensitiveTextRedactor.default.redactWithCount(user)
+        let outgoingUser = redaction?.text ?? user
         let request = try makeChatCompletionRequest(
             system: system,
-            user: user,
+            user: outgoingUser,
             budget: budget,
             temperature: temperature,
             reasoningEffort: reasoningEffort
@@ -552,13 +601,16 @@ public struct DeepSeekClient: Sendable {
             sources: sources,
             status: "running",
             system: system,
-            input: user,
+            input: outgoingUser,
             pricing: pricing,
             fallbackOf: fallbackOf
         )
         record.retryOf = retryOf
         record.outputTokenBudget = budget
         record.worker = CollectorProcessIdentity.read(pid: getpid())
+        if let count = redaction?.count, count > 0 {
+            record.redactedCount = count
+        }
         // 请求前落盘失败就不外发，避免产生无法查询的付费请求。
         if let root { try record.save(root: root) }
 
@@ -705,7 +757,7 @@ public struct DeepSeekClient: Sendable {
             let error = ClientError.malformedResponse("模型输出不是完整 JSON 对象")
             if invalidJSON {
                 record.status = "invalid"
-                record.error = String(describing: error)
+                record.error = SensitiveTextRedactor.sanitizeErrorURLs(String(describing: error))
             }
             if let root { try record.save(root: root) }
             if let knownKey, knownRejections[knownKey] != nil {
@@ -719,7 +771,7 @@ public struct DeepSeekClient: Sendable {
             } else {
                 record.status = "failed"
             }
-            record.error = String(describing: error)
+            record.error = SensitiveTextRedactor.sanitizeErrorURLs(String(describing: error))
             if let root { try record.save(root: root) }
             if let memoryContextRejections, MemoryContextRejections.isContextLimit(error) {
                 try memoryContextRejections.update(

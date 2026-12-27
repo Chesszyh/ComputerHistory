@@ -72,9 +72,24 @@ public enum EventStreamEventKind: String, Codable, Sendable, CaseIterable {
     case selectionChanged = "selection.changed"
     case keyboardSubmit = "keyboard.submit"
     case mouseScroll = "mouse.scroll"
+    case debugError = "debug.error"
 
     /// 索引 8 的另一个 rawValue，官方在终端场景下使用。
     public static let terminalValueChangedRawValue = "terminal.value_changed"
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        if let value = Self(rawValue: raw) {
+            self = value
+        } else if raw == Self.terminalValueChangedRawValue {
+            self = .selectionChanged
+        } else {
+            throw DecodingError.dataCorruptedError(
+                in: try decoder.singleValueContainer(),
+                debugDescription: "未知事件类型：\(raw)"
+            )
+        }
+    }
 }
 
 // MARK: - 嵌套类型

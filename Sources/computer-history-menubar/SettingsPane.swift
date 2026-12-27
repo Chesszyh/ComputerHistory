@@ -30,6 +30,7 @@ struct SettingsWindowView: View {
         ]),
         SectionGroup(id: "general", title: "通用", tabs: [
             (.backup, "启动与备份", "gearshape"),
+            (.privacy, "隐私与清理", "shield.lefthalf.filled"),
         ]),
     ]
 
@@ -211,6 +212,7 @@ struct SettingsTabContent: View {
             case .routing: routingEditor
             case .collector: collectorEditor
             case .backup: backupEditor
+            case .privacy: PrivacyAndCleanupSettingsView(model: model)
             case .access: PermissionSetupPane(model: model, embedded: true)
             }
         }
@@ -237,9 +239,8 @@ struct SettingsTabContent: View {
                 .font(DesignTokens.Typography.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("时间线按来源起点排列，起点相同的活动可展开查看。")
-                .font(DesignTokens.Typography.caption)
-                .foregroundStyle(.secondary)
+            Text("时间线按来源起点排列，起点相同的活动可展开查看。").font(DesignTokens.Typography.caption).foregroundStyle(.secondary)
+            OutboundPrivacyControl(model: model)
 
             feedback(error: model.timelineSettingsError, message: model.timelineSettingsMessage)
 
@@ -726,9 +727,8 @@ struct SettingsTabContent: View {
                     modelGroupEditor(index)
                 }
             }
-            SettingsDisclosure("高级选项") {
-                advancedFile("model.json")
-            }
+            LocalModelProbeRow(model: model)
+            SettingsDisclosure("高级选项") { advancedFile("model.json") }
         }
     }
 
@@ -844,12 +844,7 @@ struct SettingsTabContent: View {
                             placeholder: "例如 4000",
                             id: "collector-nodes"
                         )
-                        SettingsField(
-                            "日志容量（MB）",
-                            text: $model.collectorDraft.maxLogMB,
-                            placeholder: "例如 8",
-                            id: "collector-log"
-                        )
+                        SettingsField("日志容量（MB）", text: $model.collectorDraft.maxLogMB, placeholder: "例如 8", id: "collector-log")
                         Text("日志容量在监督进程下次启动时应用。")
                             .font(DesignTokens.Typography.caption)
                             .foregroundStyle(.secondary)

@@ -32,6 +32,11 @@ public struct MemoryIndex: Sendable {
         public var endedAt: Date? = nil
         public var endReason: String? = nil
         public var activityFragmentCount: Int? = nil
+        public var projects: [String] = []
+        public var topics: [String] = []
+        public var identifiers: [String] = []
+        public var references: [String] = []
+        public var decisions: [String] = []
 
         public var generationFailed: Bool { generationStatus == "failed" }
 
@@ -163,7 +168,12 @@ public struct MemoryIndex: Sendable {
             revision: revision,
             firstEventAt: metadata?.firstEventAt,
             endedAt: metadata?.endedAt,
-            endReason: metadata?.endReason
+            endReason: metadata?.endReason,
+            projects: ActivityEntities.parseFrontmatterList(in: text, key: "projects"),
+            topics: ActivityEntities.parseFrontmatterList(in: text, key: "topics"),
+            identifiers: ActivityEntities.parseFrontmatterList(in: text, key: "identifiers"),
+            references: ActivityEntities.parseFrontmatterList(in: text, key: "references"),
+            decisions: ActivityEntities.parseFrontmatterList(in: text, key: "decisions")
         )
     }
 

@@ -116,6 +116,7 @@ enum SummaryCommands {
             let count = try generator.generateMissing()
             print("已补齐 \(count) 份日报／周报。")
         }
+        _ = try? SearchIndex.sync(root: root)
     }
 
     static func runNarrative(cli: CLIArguments) -> Never {
@@ -200,7 +201,23 @@ enum SummaryCommands {
                 }
             }
         }
+        if !outcomes.isEmpty && cli.value(of: "--preview-out") == nil {
+            _ = try? SearchIndex.sync(root: root)
+        }
         exit(0)
+    }
+
+    private static func parseAgentBackend(cli: CLIArguments) -> AgentSummaryBackend? {
+        guard let rawBackend = cli.value(of: "--agent-backend") else { return nil }
+        guard !cli.has("--no-model") else {
+            warn("--agent-backend 不能与 --no-model 同时使用。")
+            exit(1)
+        }
+        guard let parsed = AgentSummaryBackend(rawValue: rawBackend) else {
+            warn("不支持的 --agent-backend：\(rawBackend)。仅支持 pi 或 codex。")
+            exit(1)
+        }
+        return parsed
     }
 
     static func runMemorize(cli: CLIArguments) -> Never {
@@ -208,6 +225,7 @@ enum SummaryCommands {
             warn("不支持的记忆粒度：\(granularity)。仅支持 10min。")
             exit(1)
         }
+        let agentBackend = parseAgentBackend(cli: cli)
 
         let root = cli.outputRoot()
         guard let generationLock = GenerationLock.memorize(root: root) else {
@@ -218,7 +236,7 @@ enum SummaryCommands {
 
         let memories = cli.value(of: "--memories").map { URL(fileURLWithPath: $0) }
             ?? root.appendingPathComponent("memories")
-        let client = resolveOptionalModelClient(cli: cli, root: root)
+        let client = agentBackend == nil ? resolveOptionalModelClient(cli: cli, root: root) : nil
 
         do {
             try EventArchive.archiveCompleted(root: root)
@@ -235,7 +253,17 @@ enum SummaryCommands {
         let overwrite = cli.has("--overwrite")
         var outcomes: [MemoryGenerator.Outcome] = []
 
-        if let segment = cli.value(of: "--segment") {
+        if let agentBackend {
+            outcomes = runAgentMemorize(
+                cli: cli,
+                backend: agentBackend,
+                generator: generator,
+                root: root,
+                memories: memories,
+                limit: limit,
+                overwrite: overwrite
+            )
+        } else if let segment = cli.value(of: "--segment") {
             do {
                 let previous = generator.previousMemoryPath(before: segment)
                 let outcome = try generator.generate(
@@ -286,12 +314,140 @@ enum SummaryCommands {
             }
         }
 
+        if !outcomes.isEmpty {
+            _ = try? SearchIndex.sync(root: root)
+        }
         if client != nil,
            outcomes.contains(where: { MemoryIndex.parse(fileURL: $0.memoryURL)?.generationStatus == "failed" }) {
             warn("模型总结失败，已保留带失败标记的事实摘要；请检查请求详情。")
             exit(1)
         }
         exit(0)
+    }
+
+    private static func runAgentMemorize(
+        cli: CLIArguments,
+        backend: AgentSummaryBackend,
+        generator: MemoryGenerator,
+        root: URL,
+        memories: URL,
+        limit: Int?,
+        overwrite: Bool
+    ) -> [MemoryGenerator.Outcome] {
+        let summarizer = SandboxedAgentSummarizer(backend: backend)
+        let targets: [String]
+        if let segment = cli.value(of: "--segment") {
+            targets = [segment]
+        } else {
+            let ordered = generator.orderedSegments().map(\.segmentID)
+            let pending = ordered.filter { id in
+                let url = memories.appendingPathComponent(MemoryWriter.fileName(segmentID: id))
+                return overwrite || !FileManager.default.fileExists(atPath: url.path)
+            }
+            targets = limit.map { Array(pending.prefix($0)) } ?? pending
+        }
+
+        var outcomes: [MemoryGenerator.Outcome] = []
+        for segmentID in targets {
+            do {
+                let outcome = try summarizer.generateSegment(
+                    segmentID: segmentID,
+                    generator: generator,
+                    root: root,
+                    memoriesDirectory: memories,
+                    noChain: cli.has("--no-chain")
+                )
+                outcomes.append(outcome)
+            } catch {
+                warn("Agent 记忆生成失败（\(segmentID)）：\(error)")
+                exit(1)
+            }
+        }
+        return outcomes
+    }
+
+    static func runMemoryConsolidate(cli: CLIArguments) -> Never {
+        let root = cli.outputRoot()
+        let doExtract = cli.has("--extract") || !cli.has("--sleep")
+        let doSleep = cli.has("--sleep") || !cli.has("--extract")
+        let dryRun = cli.has("--dry-run")
+        let client = cli.has("--no-model") ? nil : resolveOptionalModelClient(cli: cli, root: root)
+        let day = cli.value(of: "--day")
+        let limit = cli.value(of: "--limit").flatMap(Int.init) ?? 6
+
+        do {
+            if doExtract {
+                if let client {
+                    let result = try MemorySleepConsolidator.extractFromMemories(
+                        root: root,
+                        client: client,
+                        day: day,
+                        limit: limit
+                    )
+                    print("长期记忆提炼：检查 \(result.examined) 段，新增 \(result.added)，过滤 \(result.rejected)，失败 \(result.failed)。")
+                } else {
+                    print("未启用模型，跳过长期记忆提炼。")
+                }
+            }
+            if doSleep {
+                let report = try MemorySleepConsolidator.runSleep(
+                    root: root,
+                    client: dryRun ? nil : client,
+                    dryRun: dryRun
+                )
+                let label = report.dryRun ? "睡眠整合预览" : "睡眠整合完成"
+                print("\(label)：检查 \(report.examined) 条，归档/合并 \(report.archived.count) 条，保留 \(report.survivingCount) 条。")
+                if cli.has("--print"),
+                   let data = try? EventStreamJSON.makeEncoder().encode(report) {
+                    FileHandle.standardOutput.write(data)
+                    FileHandle.standardOutput.write(Data("\n".utf8))
+                }
+            }
+            if !dryRun {
+                _ = try? SearchIndex.sync(root: root)
+            }
+            exit(0)
+        } catch {
+            warn("长期记忆整合失败：\(error)")
+            exit(1)
+        }
+    }
+
+    static func runLongTermMemories(cli: CLIArguments) -> Never {
+        let root = cli.outputRoot()
+        do {
+            if cli.has("--clear") {
+                let count = try LongTermMemoryStore.clearAll(root: root)
+                _ = try? SearchIndex.sync(root: root)
+                print("已清空 \(count) 条活动长期记忆。")
+                exit(0)
+            }
+            if let deleteID = cli.value(of: "--delete") {
+                let removed = try LongTermMemoryStore.deleteItem(id: deleteID, root: root)
+                _ = try? SearchIndex.sync(root: root)
+                print(removed ? "已删除长期记忆 \(deleteID)。" : "未找到长期记忆 \(deleteID)。")
+                exit(removed ? 0 : 1)
+            }
+            let items = cli.has("--archived")
+                ? LongTermMemoryStore.loadArchive(root: root)
+                : LongTermMemoryStore.loadItems(root: root)
+            if (cli.value(of: "--format") ?? "text") == "json" {
+                let data = try EventStreamJSON.makeEncoder().encode(items)
+                FileHandle.standardOutput.write(data)
+                FileHandle.standardOutput.write(Data("\n".utf8))
+            } else if items.isEmpty {
+                print("暂无长期记忆。")
+            } else {
+                for item in items {
+                    let note = item.archiveReason.map { " [\($0)]" } ?? ""
+                    print("[\(item.category.label)] \(item.id)\(note)\n  \(item.content)")
+                }
+            }
+            exit(0)
+        } catch {
+            warn("操作长期记忆失败：\(error)")
+            exit(1)
+        }
     }
 
     private static func resolveOptionalModelClient(cli: CLIArguments, root: URL) -> DeepSeekClient? {

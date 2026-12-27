@@ -252,12 +252,18 @@ struct StatusPanel: View {
                 Button {
                     model.requestFlush()
                 } label: {
-                    Label(
-                        model.isFlushPending ? "已请求生成积压总结" : "立即生成积压总结",
-                        systemImage: model.isFlushPending ? "checkmark" : "bolt"
-                    )
+                    let label = model.isGenerating
+                        ? "正在生成积压总结…"
+                        : (model.isFlushPending ? "已请求生成积压总结" : "立即生成积压总结")
+                    let icon = (model.isGenerating || model.isFlushPending) ? "hourglass" : "bolt"
+                    Label(label, systemImage: icon)
                 }
-                .disabled(!model.status.process.running || !model.control.summarizing)
+                .disabled(
+                    !model.status.process.running
+                        || !model.control.summarizing
+                        || model.isGenerating
+                        || model.isFlushPending
+                )
 
                 Button {
                     model.showsTrash = true

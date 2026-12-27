@@ -119,6 +119,10 @@ public enum AXTreeReader {
     ///
     /// 该身份与遍历序号无关，因此在树中间插入或删除节点**不会**让其后的节点
     /// 身份改变——这正是启发式路径（按「同 role 第几个」）做不到的。
+    static let visibleRangeCharacterThreshold = 4000
+    static let visibleRangePrefix = "[truncated to visible range] "
+    private static let slackBundleID = "com.tinyspeck.slackmacgap"
+
     static func convert(
         _ element: AXUIElement,
         budget: inout Int,
@@ -126,7 +130,8 @@ public enum AXTreeReader {
         maxDepth: Int,
         seenHashes: inout [UInt: Int],
         ancestors: [AXUIElement] = [],
-        access: AccessibilityRead
+        access: AccessibilityRead,
+        bundleID: String? = nil
     ) -> UIElementRender? {
         guard budget > 0, depth <= maxDepth, access.canRead,
               !ancestors.contains(where: { CFEqual($0, element) }) else { return nil }
@@ -134,7 +139,7 @@ public enum AXTreeReader {
 
         let role = copyString(element, kAXRoleAttribute as String, access: access) ?? ""
         let description = describeRole(element, role: role, access: access)
-        let detail = buildDetail(element, access: access)
+        let detail = buildDetail(element, role: role, bundleID: bundleID, access: access)
 
         let h = CFHash(element)
         let occurrence = seenHashes[h, default: 0]
@@ -150,7 +155,7 @@ public enum AXTreeReader {
                 if let c = convert(kid, budget: &budget,
                                    depth: depth + 1, maxDepth: maxDepth,
                                    seenHashes: &seenHashes, ancestors: ancestors + [element],
-                                   access: access) {
+                                   access: access, bundleID: bundleID) {
                     children.append(c)
                 }
             }
@@ -189,8 +194,9 @@ public enum AXTreeReader {
 
     /// 属性串保留标题、描述、帮助、值与定位信息。
     static func buildDetail(_ element: AXUIElement, attributes: Attributes? = nil,
+                            role: String? = nil, bundleID: String? = nil,
                             access: AccessibilityRead = .init()) -> String? {
-        let attributes = attributes ?? Attributes(element, access: access)
+        let attributes = attributes ?? Attributes(element, role: role, bundleID: bundleID, access: access)
         guard !attributes.isSecure else { return nil }
         var parts: [String] = []
         if let v = attributes.readString(kAXTitleAttribute), !v.isEmpty {
@@ -350,20 +356,65 @@ public enum AXTreeReader {
         return range.location
     }
 
+    /// 超过阈值时只读取屏幕可见字符范围，降低超大编辑区的 CPU 与内存开销。
+    /// 仅对 `AXTextArea` 预检，避免为每帧大量 `AXStaticText` / `AXTextField` 额外发送跨进程 IPC。
+    static func readTruncatedVisibleValue(
+        _ element: AXUIElement,
+        role: String?,
+        bundleID: String?,
+        access: AccessibilityRead
+    ) -> String? {
+        if role == kAXTextAreaRole as String,
+           let countRaw = copyValue(element, kAXNumberOfCharactersAttribute as String, access: access) as? NSNumber,
+           countRaw.intValue > visibleRangeCharacterThreshold,
+           let rangeRef = copyValue(element, kAXVisibleCharacterRangeAttribute as String, access: access),
+           let rangeValue = asAXValue(rangeRef) {
+            var visibleRange = CFRange()
+            if AXValueGetValue(rangeValue, .cfRange, &visibleRange), visibleRange.length > 0 {
+                var textRef: CFTypeRef?
+                let err = access.perform {
+                    AXUIElementCopyParameterizedAttributeValue(
+                        element,
+                        kAXStringForRangeParameterizedAttribute as CFString,
+                        rangeValue,
+                        &textRef
+                    )
+                }
+                if err == .success, let visibleText = textRef as? String {
+                    return visibleRangePrefix + visibleText
+                }
+            }
+        }
+        // Slack 文本区在缓存命中时偶发返回旧值，显式直读最新属性。
+        if bundleID == slackBundleID && role == kAXTextAreaRole as String {
+            return copyString(element, kAXValueAttribute, access: access)
+        }
+        return copyString(element, kAXValueAttribute, access: access)
+    }
+
     struct Attributes {
         let readString: (String) -> String?
         let subrole: String?
+        private let readValue: () -> String?
 
-        init(readString: @escaping (String) -> String?) {
+        init(readString: @escaping (String) -> String?, readValue: (() -> String?)? = nil) {
             self.readString = readString
+            self.readValue = readValue ?? { readString(kAXValueAttribute) }
             subrole = readString(kAXSubroleAttribute)
         }
 
-        init(_ element: AXUIElement, access: AccessibilityRead = .init()) {
-            self.init { copyString(element, $0, access: access) }
+        init(_ element: AXUIElement, role: String? = nil, bundleID: String? = nil,
+             access: AccessibilityRead = .init()) {
+            let effectiveRole = role ?? copyString(element, kAXRoleAttribute, access: access)
+            self.init(
+                readString: { copyString(element, $0, access: access) },
+                readValue: {
+                    readTruncatedVisibleValue(element, role: effectiveRole, bundleID: bundleID, access: access)
+                }
+            )
         }
 
         var isSecure: Bool { subrole == kAXSecureTextFieldSubrole }
-        var value: String? { isSecure ? nil : readString(kAXValueAttribute) }
+        var value: String? { isSecure ? nil : readValue() }
     }
 }

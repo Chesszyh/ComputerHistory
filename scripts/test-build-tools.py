@@ -128,6 +128,21 @@ class BuildToolsTests(unittest.TestCase):
                 self.assertFalse(integration.run_checks(root / 'unused', root / 'logs', ['one', 'fail'], jobs=2))
             self.assertTrue((root / 'logs/fail.log').exists())
 
+    def test_package_release_require_signing_fails_without_identity(self):
+        import os
+        import subprocess
+        env = dict(os.environ)
+        env.pop('CODESIGN_IDENTITY', None)
+        script = Path(__file__).with_name('package-release.sh')
+        result = subprocess.run(
+            ['bash', str(script), '--require-signing', '--skip-build'],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('CODESIGN_IDENTITY', result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

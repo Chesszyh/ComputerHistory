@@ -9,6 +9,7 @@ import math
 import os
 from pathlib import Path
 import re
+import sqlite3
 import sys
 import zlib
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -217,6 +218,30 @@ class History:
                                                                          else "factual" if data.get("usedModel") is False else "unknown"),
                                   preview=data.get("preview") is True)
 
+    def long_term(self):
+        path = self.root / "long-term-memories.json"
+        if not path.exists():
+            return
+        try:
+            items = json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, UnicodeError, RecursionError):
+            self.warn(path, "invalid JSON array; skipped")
+            return
+        if not isinstance(items, list):
+            self.warn(path, "invalid long-term memory array; skipped")
+            return
+        for item in items:
+            item = mapping(item)
+            anchors = item.get("originAnchors", [])
+            anchor_time = timestamp(mapping(anchors[0]).get("observedAt")) if isinstance(anchors, list) and anchors else None
+            when = anchor_time or timestamp(item.get("createdAt"))
+            if when is None:
+                continue
+            yield self.record(path, "long_term", when,
+                              string(item.get("content")),
+                              id=item.get("id"), title=item.get("category"),
+                              evidence="derived_long_term_memory", generation="model")
+
     def events(self):
         directory = self.root / "segments"
         try:
@@ -292,6 +317,131 @@ class History:
                 self.warn(path, "damaged gzip archive; remaining records unavailable")
 
 
+def _file_stamp(path):
+    stat = path.stat()
+    return f"{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ino}"
+
+
+def _try_sqlite_search(history, args, zone, terms):
+    if args.source not in ("summaries", "long_term"):
+        return None
+    db_path = history.root / "search-index.sqlite"
+    if not db_path.exists():
+        return None
+    expected_stamps = {}
+    for rel, ext in (("memories", ".md"), ("reports/daily", ".json"), ("reports/weekly", ".json")):
+        for file_path in history.files(rel, ext):
+            expected_stamps[f"{rel}/{file_path.name}"] = _file_stamp(file_path)
+    for rel in ("narrative.json", "long-term-memories.json"):
+        file_path = history.root / rel
+        if file_path.exists():
+            expected_stamps[rel] = _file_stamp(file_path)
+    try:
+        conn = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+    except sqlite3.Error:
+        return None
+    try:
+        meta = conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+        if not meta or meta["value"] not in ("1", "2"):
+            return None
+        if meta["value"] == "2":
+            indexed = {
+                row["source_path"]: row["stamp"]
+                for row in conn.execute("SELECT source_path, stamp FROM indexed_files")
+            }
+        else:
+            indexed = {
+                row["source_path"]: row["stamp"]
+                for row in conn.execute("SELECT DISTINCT source_path, stamp FROM documents")
+            }
+        if indexed != expected_stamps:
+            return None
+        kinds = ("long_term",) if args.source == "long_term" else ("memory", "narrative", "daily", "weekly")
+        placeholders = ",".join("?" for _ in kinds)
+        use_fts = bool(terms) and all(
+            len(t) >= 2 and all(ch.isascii() and (ch.isalnum() or ch in ("_", "-")) for ch in t)
+            for t in terms
+        )
+        where_clauses = [f"d.kind IN ({placeholders})"]
+        params = list(kinds)
+        if args.from_day:
+            day_start = datetime(args.from_day.year, args.from_day.month, args.from_day.day, tzinfo=zone)
+            where_clauses.append("(CASE WHEN d.ended_at > d.started_at THEN d.ended_at ELSE d.started_at END) >= ?")
+            params.append(day_start.timestamp() - 1)
+        if args.to_day:
+            next_day = args.to_day + timedelta(days=1)
+            day_end = datetime(next_day.year, next_day.month, next_day.day, tzinfo=zone)
+            where_clauses.append("d.started_at < ?")
+            params.append(day_end.timestamp() + 1)
+        where_sql = " AND ".join(where_clauses)
+        if use_fts:
+            fts_query = " OR ".join(f'"{t}"' for t in terms)
+            rows = conn.execute(
+                f"SELECT d.doc_id, d.kind, d.source_path, d.started_at, d.ended_at, "
+                f"d.title, d.apps, d.generation, d.evidence, d.body "
+                f"FROM documents_fts f JOIN documents d ON d.rowid = f.rowid "
+                f"WHERE documents_fts MATCH ? AND {where_sql}",
+                [fts_query, *params],
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                f"SELECT d.doc_id, d.kind, d.source_path, d.started_at, d.ended_at, "
+                f"d.title, d.apps, d.generation, d.evidence, d.body "
+                f"FROM documents d WHERE {where_sql}",
+                params,
+            ).fetchall()
+    except sqlite3.Error:
+        return None
+    finally:
+        conn.close()
+
+    def local(value):
+        return value.astimezone(zone)
+
+    heap, matched, serial = [], 0, 0
+    for row in rows:
+        when = datetime.fromtimestamp(row["started_at"], tz=timezone.utc)
+        ended_val = row["ended_at"]
+        end = datetime.fromtimestamp(ended_val, tz=timezone.utc) if ended_val > row["started_at"] else None
+        last_day = local(end - timedelta(microseconds=1)).date() if end else local(when).date()
+        if args.from_day and last_day < args.from_day:
+            continue
+        if args.to_day and local(when).date() > args.to_day:
+            continue
+        apps = [a for a in (row["apps"] or "").split("\n") if a]
+        if args.app and not any(args.app.casefold() in a.casefold() for a in apps):
+            continue
+        body = row["body"] or ""
+        searchable = "\n".join([row["title"], body, row["source_path"], *apps, row["doc_id"]]).casefold()
+        score = sum(term in searchable for term in terms)
+        if terms and not score:
+            continue
+        matched += 1
+        serial += 1
+        record = dict(
+            source=row["source_path"],
+            kind=row["kind"],
+            timestamp=when.isoformat(),
+            local_date=local(when).date().isoformat(),
+            apps=[clip(a) for a in apps[:8]],
+            id=clip(row["doc_id"]),
+            title=clip(row["title"]),
+            generation=clip(row["generation"]),
+            evidence=row["evidence"],
+            score=score,
+            snippet=snippet(body, terms),
+        )
+        if end:
+            record["period_end_exclusive"] = end.isoformat()
+        entry = (score, when.timestamp(), -serial, record)
+        if len(heap) < args.limit:
+            heapq.heappush(heap, entry)
+        elif entry[:3] > heap[0][:3]:
+            heapq.heapreplace(heap, entry)
+    return [entry[3] for entry in sorted(heap, key=lambda e: e[:3], reverse=True)], matched
+
+
 def search(history, args):
     zone = ZoneInfo(args.timezone) if args.timezone else None
 
@@ -299,10 +449,15 @@ def search(history, args):
         return value.astimezone(zone)
 
     terms = list(dict.fromkeys(q.casefold() for q in args.query))
+    fast = _try_sqlite_search(history, args, zone, terms)
+    if fast is not None:
+        return fast
     heap, matched, serial = [], 0, 0
     sources = []
     if args.source in ("summaries", "all"):
         sources.extend((history.memories(), history.narratives(), history.reports()))
+    if args.source in ("long_term", "all"):
+        sources.append(history.long_term())
     if args.source in ("events", "all"):
         sources.append(history.events())
     for source in sources:
@@ -358,7 +513,7 @@ def main(argv=None):
     parser.add_argument("--to", dest="to_day", type=day, help="inclusive last date, YYYY-MM-DD")
     parser.add_argument("--timezone", help="IANA timezone for date filtering, e.g. Asia/Shanghai; default: system local")
     parser.add_argument("--app", help="substring of recorded app name or Bundle ID (not report prose)")
-    parser.add_argument("--source", choices=("summaries", "events", "all"), default="summaries", help="data layer; default: summaries")
+    parser.add_argument("--source", choices=("summaries", "long_term", "events", "all"), default="summaries", help="data layer; default: summaries")
     parser.add_argument("--limit", type=int, default=8, help=f"results: 1–{MAX_RESULTS}; default: 8")
     parser.add_argument("--format", choices=("text", "json"), default="text", help="output format; default: text")
     args = parser.parse_args(argv)
@@ -368,7 +523,7 @@ def main(argv=None):
         parser.error(f"--limit must be between 1 and {MAX_RESULTS}")
     if args.from_day and args.to_day and args.from_day > args.to_day:
         parser.error("--from must not be after --to")
-    if args.source != "summaries" and not (args.query or args.from_day or args.to_day or args.app):
+    if args.source in ("events", "all") and not (args.query or args.from_day or args.to_day or args.app):
         parser.error("--source events/all requires --query, --from, --to, or --app; narrow the search first")
     root = args.root.expanduser().absolute()
     history = History(root)

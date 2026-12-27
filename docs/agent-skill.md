@@ -82,8 +82,9 @@ python3 skills/computerhistory-recall/scripts/query_history.py --help
 | 层级 | 读取范围 | 用途 |
 |---|---|---|
 | `summaries`（默认） | `memories/*.md`、自动叙述缓存 `narrative.json`、`reports/daily/*.json`、`reports/weekly/*.json` | 先定位任务、日期和接续点 |
+| `long_term` | `long-term-memories.json` | 检索经高门槛提炼与睡眠整合的跨天长期记忆 |
 | `events` | `segments/*/events.jsonl` 或 `events.jsonl.gz` | 按需核对文本变化、点击目标、快捷键、选择及界面片段 |
-| `all` | 上述两层 | 已确定范围后的联合检索 |
+| `all` | 上述三层 | 已确定范围后的联合检索 |
 
 记忆按照 `MemoryWriter.fileName`／`MemoryIndex.parse` 的命名读取，支持旧的 UUID 后缀及当前文件名；只解析本项目生成的简单 frontmatter，不引入通用 YAML 解析器。此前上下文、用户特征及 Citations 引用小节不参与记忆正文匹配，避免把前驱活动归到当前时段。报告只查最终 `body` 与标题，不查完整 `material`。可读导出重复这些数据，本脚本不重复检索导出文件；也不读行为归档、请求台账、配置、日志、回收站或分批缓存。
 
@@ -99,4 +100,14 @@ python3 skills/computerhistory-recall/scripts/query_history.py --help
 
 选中的历史片段会进入当前 Agent 上下文；使用云端模型时，可能发送给相应模型服务。本地读取不能称为端到端本地处理，截断也不等于脱敏。Agent 只应提取回答需要的片段。其他采集与外发入口见[隐私说明](privacy.md)。
 
-查询按文件顺序读取并维护有限结果，没有持久索引或全文数据库；大历史尤其压缩事件查询可能较慢。限制输出数量不会避免读取候选文件，宜使用摘要先定位再查事件。多文件读取不是事务快照，采集中尚未写完的末行可能被跳过。原始段可能已按保留策略删除，摘要和时间线也可能重复描述同一活动；它们不能当作相互独立的证据。无结果只说明给定范围未匹配，不证明没有活动。
+查询优先走派生只读 SQLite FTS5（全文检索）索引 `search-index.sqlite`（schema v2 通过 `indexed_files` 校验文件时间戳一致后启用快路径，并在 SQL 层下推日期边界与纯 ASCII FTS5 `MATCH` 过滤；不一致或损坏时自动回退至文件顺序扫描），支持 `--source long_term` 查询长期记忆。大历史尤其压缩事件查询仍可能较慢，宜先查摘要再查事件。多文件读取不是事务快照，采集中尚未写完的末行可能被跳过。原始段可能已按保留策略删除，摘要和时间线也可能重复描述同一活动；它们不能当作相互独立的证据。无结果只说明给定范围未匹配，不证明没有活动。
+
+## 本地只读 MCP Server
+
+除 Skill 脚本外，CLI 内置零依赖 stdio JSON-RPC 2.0 MCP 服务：
+
+```bash
+computer-history mcp --out ~/.computer-history
+```
+
+暴露 5 个工具：`history_status`、`history_search`（摘录以 `<<<BEGIN/END UNTRUSTED OBSERVED EVIDENCE>>>` 包裹）、`history_insights`、`history_pause` 与 `history_resume`。刻意不暴露 `clear` 或密钥读取能力。

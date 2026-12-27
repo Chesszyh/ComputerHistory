@@ -21,7 +21,7 @@ python3 scripts/test-collector-logs.py .build/release/computer-history
 
 文档只描述可由实现和测试支撑的行为；权限与应用兼容性请注明验证环境。注释说明非显然的原因，提交说明最终行为。不要提交真实活动数据、凭据、构建产物或个人机器配置。
 
-提交变更时附问题复现、最终行为与实际执行的验证。涉及公开 API 或配置行为变化时同步更新相关文档。
+提交变更时附问题复现、最终行为与实际执行的验证。修改 `Accessibility`、`Collection`、`Storage`、`Models` 或签名打包前先核对 [docs/postmortem/README.md](docs/postmortem/README.md)；提交前按 [AGENTS.md](AGENTS.md#提交与公开发布) 核对并同步相关文档。
 
 `scripts/build.sh` 构建后会在本机存在 `local-codesign` 时使用持久签名身份签署 CLI 和菜单栏；没有本机签名工具的环境保留 Swift 的默认签名。运行签名工具前应完成其本机证书初始化。正式发布的签名身份与公证沿用发布环境配置。
 
@@ -87,6 +87,7 @@ Agent Skill 查询测试只使用临时合成历史，覆盖摘要、时间线�
 
 ```bash
 python3 scripts/test-agent-skill.py
+python3 scripts/benchmark-privacy-and-perf.py .build/release/computer-history
 ```
 
 向公开仓库的 `main` 推送、提交合并请求或手动触发时运行 CI。Debug、Release 和原生菜单检查在独立的 Apple Silicon macOS 任务中并行执行；每个配置中的集成测试并发运行，日志分别保留为 CI 附件。私有样本与大数据基准保持显式启用，不属于常规 CI。

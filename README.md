@@ -1,14 +1,30 @@
 # ComputerHistory
 
-- 核心Idea来源：[ChatGPT Computer History](https://learn.chatgpt.com/docs/customization/computer-history)
+macOS 本地活动记录工具。通过 Accessibility（辅助功能，简称 AX）读取前台应用界面文本，记录窗口变化、点击、快捷键和可归因的文本变化，按时间段保存于本机。辅助功能缺少正文的应用可显式启用[本地窗口文字识别](docs/collector.md#采集行为与局限)。可选接入[本机 ActivityWatch](docs/collector.md#activitywatch-补充来源)补充窗口与空闲记录。支持 DeepSeek、兼容接口的自托管模型与本机模型（Ollama / LM Studio）生成分层记忆摘要，并在菜单栏、CLI（命令行接口）与只读 MCP（Model Context Protocol，模型上下文协议）服务中按需检索。
 
-> TODO：项目实际演示、README等文档去除GPT味 <br>
-> 核心开发动力：想看看自己每天玩电脑的时间都浪费在哪里了呀，好让AI大人视奸和鞭策我呀 <br>
-> 本项目由Deepseek-v4.1-flash(dsh), GPT-6.1-sol/6.1-astra/6.2-sol/6.2-astra(codex), Gemini-3.8-flash/4-Neon, Claude-Opus-5.5(Antigravity)等合作开发
+## 分层架构
 
----
+```text
+采集层（AX / 输入监听 / 受看门狗保护的窗口 OCR / 双重锁屏检测 / 电池与温控自适应降频）
+  → 隐私与存储层（30+ 语种无痕强制拦截 → 两阶段 UTF-8 字节状态机脱敏 → 0o600 分段与事件归档）
+  → 派生索引与统计层（SQLite FTS5 全文索引 / 纯本地行为归档 behavior-rollup.jsonl / 七日洞察）
+  → 可选总结层（--no-model 纯本地事实摘要 / 三档外发策略 / 长期记忆三层睡眠整合 / 沙箱 Agent 后端）
+  → 消费层（原生菜单栏 / CLI / query_history.py Skill / stdio 只读 MCP Server）
+```
 
-macOS 本地活动记录工具。通过 Accessibility（辅助功能，简称 AX）读取前台应用的界面文本，记录窗口变化、点击、快捷键和可归因的文本变化，按时间段保存。辅助功能缺少正文的应用可显式启用[本地窗口文字识别](docs/collector.md#采集行为与局限)。可选接入[本机 ActivityWatch](docs/collector.md#activitywatch-补充来源)补充窗口与空闲记录。支持 DeepSeek 和兼容接口的自托管模型生成记忆摘要，并在菜单栏查看时间线、逐次请求和费用。
+## 30 秒纯本地上手（零联网）
+
+```bash
+bash scripts/build.sh -c release
+bin_dir="$(swift build -c release --show-bin-path)"
+"$bin_dir/computer-history" --check
+"$bin_dir/computer-history" collect --seconds 15
+"$bin_dir/computer-history" memorize --no-model --limit 6
+"$bin_dir/computer-history" diagnose --redact
+```
+
+- 核心设计来源：[ChatGPT Computer History](https://learn.chatgpt.com/docs/customization/computer-history)
+- 安全边界与基准：[隐私与安全边界](docs/privacy.md)、[复盘记录](docs/postmortem/README.md)、`scripts/benchmark-privacy-and-perf.py`
 
 ## 界面演示
 
@@ -16,7 +32,7 @@ macOS 本地活动记录工具。通过 Accessibility（辅助功能，简称 AX
 
 ## 使用前了解
 
-- 普通文本框、窗口标题、页面内容和访问地址可能以明文保存。默认屏蔽名单不能保证排除所有敏感内容。
+- 本地内置 `SensitiveTextRedactor` 在落盘与模型外发前自动脱敏常见密钥、银行卡号与 SSN，但未命中规则的普通文本框、窗口标题、页面内容和访问地址仍可能以明文保存。默认屏蔽名单不能保证排除所有敏感内容。
 - `collect` 不调用模型；`memorize`、`narrative` 以及 `supervise` 的生成任务会向已配置的模型服务发送活动内容。`--no-model` 可禁止模型请求。
 - 暂停记录只阻止新的采集；恢复后当前界面仍可能被完整读取。已有记录不会因暂停而删除。
 
@@ -96,12 +112,13 @@ python3 scripts/test-process-control.py "$bin_dir/computer-history"
 
 已配置模型时，生成任务会向所选模型发送活动材料。可用 `--no-model` 禁用模型请求。菜单栏的“总结用量与费用”可查看每次请求的实际输入、输出、token 用量和费用估算。备用模型、失败重试和计费规则见[模型与用量配置](docs/collector.md#模型与用量配置)。
 
-用量页支持今天、昨天、本周（周一起）和本月筛选，筛选器固定在顶部，并可选择任务类型及主模型／降级请求。合计随筛选范围变化，请求按日期和任务分组展开。详情先显示模型输出，原始来源、系统提示词和原始输入默认折叠。分组和请求详情的折叠标题整行可点击展开，查看请求详情后返回保留展开状态和浏览位置。独立设置窗口（`⌘,`）提供采集范围、系统授权、时间线模式、提示词、模型与端点、任务分配及启动与备份表单；配置文件编辑位于高级选项，生效方式见[模型与用量配置](docs/collector.md#模型与用量配置)。
+用量页支持今天、昨天、本周（周一起）和本月筛选，筛选器固定在顶部，并可选择任务类型及主模型／降级请求。合计随筛选范围变化，请求按日期和任务分组展开。详情先显示模型输出，原始来源、系统提示词和原始输入默认折叠。分组和请求详情的折叠标题整行可点击展开，查看请求详情后返回保留展开状态和浏览位置。独立设置窗口（`⌘,`）提供采集范围、系统授权、时间线模式（含外发隐私档位）、提示词、模型与端点（含本机 Ollama / LM Studio 探测）、任务分配、启动与备份以及「隐私与清理」（近期活跃治理与带二次确认的危险操作区 Danger Zone）；配置文件编辑位于高级选项，生效方式见[模型与用量配置](docs/collector.md#模型与用量配置)。
 
 ## 文档
 
 - [采集、配置和存储](docs/collector.md)
 - [隐私、外发和数据删除边界](docs/privacy.md)
+- [复盘记录](docs/postmortem/README.md)
 - [跨 Agent 历史查询 Skill](docs/agent-skill.md)
 - [开发与测试](CONTRIBUTING.md)
 - [更新日志](CHANGELOG.zh.md) · [Changelog (English)](CHANGELOG.md)

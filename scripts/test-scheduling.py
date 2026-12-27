@@ -65,6 +65,32 @@ with tempfile.TemporaryDirectory(prefix='scheduling-test-') as d:
         else:
             raise AssertionError('a late memory for yesterday never reached the timeline')
         print('PASS: yesterday’s late memory reached the timeline automatically')
+        # Seed an ancient unmerged memory plus a fresh yesterday memory; manual flush must stay fast
+        # on the --recent window without blocking on ancient historical days.
+        old_sid='2026-01-15T10-00-00Z'
+        old_mem=root/'memories'/f'{old_sid}-AbCd-10min-memory-summary.md'
+        old_mem.write_text(
+            '---\ntitle: Historical synthetic session\ndescription: Backfill check\n'
+            'generation: model\napplications: [test.app]\n---\n\n'
+            '## Memory summary\n\n### 本次活动\n- **远古记录**：不应被手动近期 flush 扫入。\n'
+        )
+        fresh_stamp=datetime.datetime.combine(yesterday,datetime.time(14)).astimezone(datetime.timezone.utc)
+        fresh_sid=fresh_stamp.strftime('%Y-%m-%dT%H-%M-%SZ')
+        fresh_mem=root/'memories'/f'{fresh_sid}-EfGh-10min-memory-summary.md'
+        fresh_mem.write_text(
+            '---\ntitle: Fresh yesterday memory\ndescription: Recent flush check\n'
+            'generation: model\napplications: [test.app]\n---\n\n'
+            '## Memory summary\n\n### 本次活动\n- **近期补齐**：验证手动 flush 快速处理近期记忆。\n'
+        )
+        (root/'control.json').write_text(json.dumps({'recording':False,'summarizing':True,'flushRequested':True}))
+        deadline=time.monotonic()+4
+        while time.monotonic()<deadline:
+            if narrative.exists() and fresh_mem.name in narrative.read_text(): break
+            time.sleep(.05)
+        else:
+            raise AssertionError('manual flush did not process recent yesterday memory quickly')
+        assert old_mem.name not in narrative.read_text(), 'manual flush unexpectedly scanned ancient historical memory'
+        print('PASS: manual flush processes recent memories quickly without scanning ancient history')
     finally:stop(root,p,log)
 with tempfile.TemporaryDirectory(prefix='scheduling-background-') as d:
     root=Path(d);server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Model)

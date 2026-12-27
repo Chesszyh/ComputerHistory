@@ -29,6 +29,7 @@ public final class CollectionSession {
         public var windowTextApplications: [String]
         public var windowTextDisabledApplications: [String]
         public var activityWatchEnabled: Bool
+        public var redaction: SensitiveTextRedactor.Config
 
         public init(
             rootDirectory: URL,
@@ -38,7 +39,8 @@ public final class CollectionSession {
             retention: CollectorConfig.Retention = .init(),
             windowTextApplications: [String] = [],
             windowTextDisabledApplications: [String] = [],
-            activityWatchEnabled: Bool = false
+            activityWatchEnabled: Bool = false,
+            redaction: SensitiveTextRedactor.Config = .init()
         ) {
             self.rootDirectory = rootDirectory
             self.maxNodesPerSnapshot = maxNodesPerSnapshot
@@ -48,6 +50,7 @@ public final class CollectionSession {
             self.windowTextApplications = windowTextApplications
             self.windowTextDisabledApplications = windowTextDisabledApplications
             self.activityWatchEnabled = activityWatchEnabled
+            self.redaction = redaction
         }
 
         /// 由配置文件构造。
@@ -64,7 +67,8 @@ public final class CollectionSession {
                 retention: config.retention,
                 windowTextApplications: config.windowTextApplications,
                 windowTextDisabledApplications: config.windowTextDisabledApplications,
-                activityWatchEnabled: config.activityWatchEnabled
+                activityWatchEnabled: config.activityWatchEnabled,
+                redaction: config.redaction
             )
         }
     }
@@ -85,6 +89,7 @@ public final class CollectionSession {
         var focusedTarget = FrontmostApplication.focusedElement(for:window:access:)
         var clickedTarget = FrontmostApplication.clickedElement(at:for:window:access:)
         var idleSeconds: () -> TimeInterval? = { InputTap.secondsSinceLastInput }
+        var isScreenLocked: () -> Bool = { false }
         var prepare: (inout AccessibilityActivation, Int32, Date, AccessibilityRead) -> Void = { state, pid, now, access in
             state.prepare(pid: pid, now: now, access: access)
         }
@@ -154,6 +159,11 @@ public final class CollectionSession {
     let readers: ContentReaders
     let secureInput: SecureInputMonitor
     var appliedSecureInputEpoch = 0
+    var redactor: SensitiveTextRedactor
+    var screenLockOverride: Bool?
+    var axFailureCounts: [Int32: Int] = [:]
+    var axBackoffUntil: [Int32: Date] = [:]
+    static let axBackoffSchedule: [TimeInterval] = [30, 60, 120, 240, 480, 600]
 
     var activityWatchSince = Date()
     var activityWatchCursor: Date?
@@ -217,7 +227,13 @@ public final class CollectionSession {
     public internal(set) var lastWriteError: String?
 
     public convenience init(configuration: Configuration) {
-        self.init(configuration: configuration, readers: .init(), secureInput: FrontmostApplication.secureInputState)
+        var defaultReaders = ContentReaders()
+        defaultReaders.isScreenLocked = ScreenLockMonitor.isSessionScreenLocked
+        self.init(
+            configuration: configuration,
+            readers: defaultReaders,
+            secureInput: FrontmostApplication.secureInputState
+        )
     }
 
     init(
@@ -226,6 +242,7 @@ public final class CollectionSession {
         secureInput: @escaping @Sendable () -> Bool
     ) {
         self.config = configuration
+        self.redactor = SensitiveTextRedactor(config: configuration.redaction)
         self.readers = readers
         self.secureInput = SecureInputMonitor(read: secureInput)
         self.away = AwayPeriods.load(root: configuration.rootDirectory)
@@ -253,6 +270,37 @@ public final class CollectionSession {
             config: updated,
             tracksSuppression: config.tracksSuppression
         )
+        redactor = SensitiveTextRedactor(config: updated.redaction)
+    }
+
+    public func observeScreenLock(_ locked: Bool, at now: Date = Date()) {
+        screenLockOverride = locked
+        if locked && isRunning && !isPaused {
+            updateAwayPeriod(to: .locked, at: now)
+        }
+    }
+
+    func isAXBackedOff(pid: Int32?, now: Date) -> Bool {
+        guard let pid, let until = axBackoffUntil[pid] else { return false }
+        return now < until
+    }
+
+    func recordAXFailure(pid: Int32?, now: Date) {
+        guard let pid else { return }
+        let count = (axFailureCounts[pid] ?? 0) + 1
+        axFailureCounts[pid] = count
+        // 连续三次及以上通信失败再指数退避，避免短暂界面重绘抖动延迟恢复。
+        guard count >= 3 else { return }
+        let index = min(count - 3, Self.axBackoffSchedule.count - 1)
+        let delay = Self.axBackoffSchedule[index]
+        axBackoffUntil[pid] = now.addingTimeInterval(delay)
+        DiagnosticLedger.append(waypoint: .axBackoff, receipt: .failed, root: config.rootDirectory, at: now)
+    }
+
+    func resetAXBackoff(pid: Int32?) {
+        guard let pid else { return }
+        axFailureCounts[pid] = nil
+        axBackoffUntil[pid] = nil
     }
 
     func invalidateAXSnapshot() {
@@ -355,6 +403,12 @@ public final class CollectionSession {
             $0.matches(frontmostSampleContext) || $0.sameUnresolvedApp(as: frontmostSampleContext)
         } ?? (frontmostSampleContext == nil)
         if !same {
+            if let oldPID = frontmostSampleContext?.app.processIdentifier,
+               oldPID != context?.app.processIdentifier {
+                resetAXBackoff(pid: oldPID)
+            } else if let currentPID = context?.app.processIdentifier {
+                resetAXBackoff(pid: currentPID)
+            }
             invalidateAXSnapshot()
             windowEpoch += 1
             inputActivity = nil
@@ -407,7 +461,8 @@ public final class CollectionSession {
     func observeAvailability(app: EventStreamApp?, now: Date, idleSeconds: TimeInterval? = nil) -> Bool {
         guard canSampleContent(), app?.secureInput != true else { return false }
         let reason: AwayPeriods.Reason?
-        if AwayPeriods.isLoginWindow(app) {
+        let sessionLocked = (screenLockOverride == true) || readers.isScreenLocked()
+        if AwayPeriods.isLoginWindow(app) || sessionLocked {
             reason = .locked
         } else if let idleSeconds, idleSeconds.isFinite, idleSeconds >= AwayPeriods.idleThreshold {
             reason = .idle
@@ -518,7 +573,7 @@ public final class CollectionSession {
         do {
             try rotateIfNeeded(now: date, force: false)
             guard let writer else { return false }
-            let record = EventStreamRecord(
+            let rawRecord = EventStreamRecord(
                 id: nextID,
                 timestamp: date,
                 kind: kind,
@@ -530,6 +585,12 @@ public final class CollectionSession {
                 ax: ax,
                 activityWatch: activityWatch
             )
+            // 自定义脱敏规则损坏时采用失效关闭策略，拒绝明文落盘。
+            guard let record = redactor.redact(rawRecord) else {
+                if config.tracksSuppression { writer.noteSuppressed() }
+                CollectorDiagnostics.warn("脱敏规则无效，已拒绝写入该事件。")
+                return false
+            }
             try writer.append(record)
             nextID += 1
             totalEventsWritten += 1
@@ -557,7 +618,11 @@ public final class CollectionSession {
         if let writer {
             try writer.close(endedAt: now, endReason: nil, inputListeningDegraded: hadDegradedInputListening)
         }
-        let nextWriter = try SegmentWriter(rootDirectoryURL: config.rootDirectory, start: now)
+        let nextWriter = try SegmentWriter(
+            rootDirectoryURL: config.rootDirectory,
+            start: now,
+            redactor: redactor
+        )
         writer = nextWriter
         currentSegmentID = nextWriter.segmentID
         hadDegradedInputListening = !isInputListeningActive

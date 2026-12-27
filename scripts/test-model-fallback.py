@@ -73,8 +73,15 @@ with tempfile.TemporaryDirectory(prefix='fallback-test-') as d:
             assert calls[-1][0]['reasoning_effort']=='none' and 'max_tokens' in calls[-1][0]
             health=json.loads((root/'model-health.json').read_text());assert health['usedFallback'] and not health.get('error')
         primary='ok';before=len(calls);run();assert len(calls)==before+1,'fallback must never change next request routing'
-        primary='http';secondary='http';run(ok=False)
-        health=json.loads((root/'model-health.json').read_text());assert health['error'] and health.get('lastNotification')
+        primary='http';secondary='http'
+        for attempt in (1, 2, 3):
+            run(ok=False)
+            health=json.loads((root/'model-health.json').read_text())
+            assert health['error'] and health.get('consecutiveFailures') == attempt, (attempt, health)
+            if attempt < 3:
+                assert not health.get('lastNotification'), (attempt, health)
+            else:
+                assert health.get('lastNotification'), (attempt, health)
         ledger=[json.loads(p.read_text()) for p in (root/'requests').glob('*.json')];idx={r['id']:r for r in ledger}
         routed=[r for r in ledger if r.get('fallbackOf')];assert routed
         for r in routed:

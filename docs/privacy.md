@@ -6,7 +6,7 @@
 
 窗口标题、应用信息、可读取的 URL、辅助功能树文本、聚焦控件值和输入变化可能进入事件文件。显式启用 `windowTextApplications` 后，指定前台应用缺少辅助功能正文时还会在本机读取单个窗口图像并识别文字；不保存截图，识别文本会进入事件文件和后续总结材料。配置、权限与系统版本要求见[窗口文字识别说明](collector.md#采集行为与局限)。macOS 全局安全输入开启时暂停内容采样，辅助功能标记为 `AXSecureTextField` 的密码控件始终跳过值读取。密码、聊天、令牌或其他敏感内容出现在普通文本控件中时仍可能被保存。
 
-应用与域名策略限制采集，但默认名单有限；身份缺失时的默认拒绝规则见[采集配置](collector.md#配置)。没有完整的隐私浏览检测。界面节点哈希和文本差分不是安全隔离机制。
+应用与域名策略限制采集，但默认名单有限；身份缺失时的默认拒绝规则见[采集配置](collector.md#配置)。已内置覆盖 30+ 语种、24 个常见浏览器的无痕窗口标题强制拦截（优先级高于用户白名单与清空黑名单），但仅依赖窗口标题与已知浏览器标识，不能保证对未暴露特征的浏览器 100% 覆盖。界面节点哈希和文本差分不是安全隔离机制。
 
 暂停清除输入基线，恢复后仍可读取当前界面。`COMPUTER_HISTORY_DEBUG_TEXT=1` 会把允许采集的聚焦值片段写进日志，排错时同样应使用非敏感内容。
 
@@ -17,6 +17,10 @@
 | `collect`、状态及权限检查、菜单栏定时刷新 | 不调用模型 API（应用程序接口） |
 | 设置页“从服务获取模型” | 向所选服务读取模型与能力列表；需要时携带该组密钥，不发送活动记录或提示词 |
 | `behavior-rollup` | 本地保存行为统计，不读取模型配置、不联网 |
+| `index`、`search`、`diagnose`、`insights`、`mcp`、`clear` | 纯本地读写或计算，不调用模型、不联网 |
+| `local-models` | 仅探测本机回环 `127.0.0.1:11434`（Ollama）与 `127.0.0.1:1234`（LM Studio），不发送活动内容 |
+| `memory-consolidate` | 未指定 `--no-model` 且非 `local_only` 档位时调用模型提炼或整合长期记忆 |
+| `memorize --agent-backend` | 显式指定 `pi`/`codex` 且未指定 `--no-model`、非休眠时在 `sandbox-exec` 只读沙箱内调用外部 Agent |
 | `memorize` | 配置了服务且未指定 `--no-model` 时调用模型 |
 | `narrative` | 同上，先发送片段以确定归属，再逐组发送对应原文生成概览 |
 | `supervise` | 默认周期执行生成任务及已启用的备份；继承启动时的环境变量 |
@@ -36,7 +40,7 @@
 
 默认目录是 `~/.computer-history`，CLI 可指定其他目录。段、记忆、叙述、手动摘要、日志及备份均可能含敏感内容；项目未实现应用层加密。新事件段目录限制为当前用户访问，但派生文件权限仍受父目录和系统创建权限影响，请保护整个数据目录。
 
-自动保留策略仅清理可识别的事件段，压缩文件与未压缩文件使用相同策略。记忆中的时序摘录、叙述、请求详情、日志、手动导出、剪贴板和备份具有独立生命周期。请求详情包含实际发送的提示词和模型返回正文，也可能包含敏感信息；不会保存 Authorization 请求头。删除原始段不会删除这些副本，也不会删除已交给外部服务的内容。
+自动保留策略仅清理可识别的事件段，压缩文件与未压缩文件使用相同策略。显式级联清除（`clear --scope ... --yes` 或设置页「隐私与清理 → 危险操作区」）会同步删除选定范围的原始事件段、记忆、叙述、请求快照、受影响报告与导出并重建检索索引，同时保护正在写入的活动段；它仍不影响已交给外部模型服务或 GitHub 备份的副本。记忆中的时序摘录、叙述、请求详情、日志、手动导出、剪贴板和备份具有独立生命周期。请求详情包含实际发送的提示词和模型返回正文，也可能包含敏感信息；不会保存 Authorization 请求头。仅删除原始段不会删除这些副本，也不会删除已交给外部服务的内容。
 
 `behavior-rollup.jsonl` 仅保存应用标识、行为计数、编辑长度、时间与行号、离开区间，以及用于等值匹配的 SHA-256 哈希令牌（保留前 16 字节）。窗口标题、网址、辅助功能文本、文字识别结果、控件标题和描述及输入正文均不以明文写入。行为归档不发送给模型，也不上传到 GitHub 备份。原始段自动清理后，归档中的统计仍会保留。
 
@@ -49,3 +53,11 @@
 ## ActivityWatch
 
 [可选 ActivityWatch 接入](collector.md#activitywatch-补充来源)只读访问本机服务。通过应用、网址屏蔽规则的窗口标题、网址、空闲状态与来源信息会随事件明文保存在本项目数据目录，并可进入后续总结及已启用的备份。关闭接入不删除已保存的记录；本项目不会修改或删除 ActivityWatch 自己的数据。
+
+## 纵深防御与新治理边界
+
+- **两阶段字节状态机脱敏**：`SensitiveTextRedactor` 在落盘（`SegmentWriter`）与模型外发（`DeepSeekClient`）前执行零分配 UTF-8 预扫描与单遍线性替换，覆盖 PEM 私钥、主流 API Key、Bearer/JWT、键值型凭据、经 ISO/IEC 7812 BIN 与可选 `strictCardLuhn` 校验的银行卡号和 SSN。自定义正则在加载时校验，运行时异常按 fail-closed 拒绝写入或外发；`events.jsonl` 与长期记忆文件创建为 `0o600`。错误消息与 `model-health.json` 通过 `sanitizeErrorURLs` 抹除 URL 查询参数。
+- **强制隐私窗口与保守规则**：`PrivateBrowsingDetector` 覆盖 30+ 语种浏览器无痕窗口标题特征，优先级高于用户白名单与清空黑名单；`ObservationPolicy.conservative` 默认屏蔽 iPhone 镜像（`com.apple.ScreenContinuity`）与系统认证弹窗（`com.apple.LocalAuthentication.UIAgent`）；锁屏使用 `CGSessionCopyCurrentDictionary` 与 `DistributedNotificationCenter` 双重校验。
+- **三档外发级别与提示词注入隔离**：`summary.json` 支持 `local_only`（纯本地不联网）、`metadata_only`（仅发送应用/时间/元数据）与 `redacted_full`（脱敏后发送完整材料）。所有观测文本在总结提示词中以 `<<<BEGIN/END UNTRUSTED OBSERVED ...>>>` 边界包裹并附带不可信数据规则。
+- **定时暂停与级联清除**：`pause --duration 30m|1h|tomorrow` 写入到期自动恢复时刻；`clear --scope 10m|1h|today|all --yes` 或菜单栏确认清除会级联清理原始段、记忆、叙述、请求快照、报告与导出并重建派生索引，同时保护正在写入的活动段。
+- **沙箱化只读 Agent 与 MCP 边界**：可选 `memorize --agent-backend pi|codex` 仅在显式开启且非 `--no-model`、非休眠时启动，通过 `sandbox-exec` 禁止文件系统写入（除 `/dev/null`）并屏蔽 `~/Desktop`、`~/Documents`、`~/Downloads`、`~/Library/CloudStorage`、`~/Library/Mobile Documents`、`~/.ssh`、`~/.aws`、`~/.gnupg`、`~/Library/Keychains`。本地 `computer-history mcp` 仅暴露状态、带不可信边界标记的检索、七日洞察、定时暂停与恢复，不暴露 `clear` 或密钥读取能力。

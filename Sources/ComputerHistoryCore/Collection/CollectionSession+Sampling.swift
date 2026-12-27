@@ -18,13 +18,17 @@ extension CollectionSession {
         }
 
         let access = contentAccess()
-        guard let context = readContext(for: app, access: access) else { return }
+        guard let context = readContext(for: app, access: access) else {
+            if access.communicationFailed { recordAXFailure(pid: app.processIdentifier, now: now) }
+            return
+        }
         // 命中抑制时直接返回：既为隐私，也省下每帧整棵树的遍历开销。
         // 后台长跑时这是主要的 CPU 成本。
         if config.policy.shouldSuppress(app: app, window: context.window) {
             if config.tracksSuppression { writer?.noteSuppressed() }
             return
         }
+        if isAXBackedOff(pid: app.processIdentifier, now: now) { return }
 
         var roots: [UIElementRender] = []
         if let pid = app.processIdentifier {
@@ -32,6 +36,7 @@ extension CollectionSession {
             guard accept(access) else { return }
             if context.hasWindowIdentity {
                 guard let tree = readers.tree(context, config.maxNodesPerSnapshot, { access.canRead }) else {
+                    recordAXFailure(pid: pid, now: now)
                     if accept(access), let current = frontmostContext(), context.matches(current) {
                         previousTree = nil
                         lastSnapshotText = nil
@@ -39,6 +44,7 @@ extension CollectionSession {
                     }
                     return
                 }
+                resetAXBackoff(pid: pid)
                 roots = tree
             }
         }
@@ -56,9 +62,16 @@ extension CollectionSession {
     @MainActor
     public func pollFrontmost(
         now: Date = Date(),
-        debugText: Bool = false
+        debugText: Bool = false,
+        pollPeriodicTree: Bool = true
     ) -> (app: EventStreamApp, observation: TextInputTracker.Observation)? {
-        pollFrontmost(now: now, force: false, includeText: true, debugText: debugText)
+        pollFrontmost(
+            now: now,
+            force: false,
+            includeText: true,
+            debugText: debugText,
+            pollPeriodicTree: pollPeriodicTree
+        )
     }
 
     @MainActor
@@ -66,27 +79,32 @@ extension CollectionSession {
         now: Date,
         force: Bool,
         includeText: Bool,
-        debugText: Bool
+        debugText: Bool,
+        pollPeriodicTree: Bool = true
     ) -> (app: EventStreamApp, observation: TextInputTracker.Observation)? {
         guard canSampleContent() else { return nil }
         let app = readers.currentApp()
+        IPhoneMirroringMonitor.shared.noteFrontmost(bundleID: app?.bundleIdentifier)
         let idleSeconds = readers.idleSeconds()
         let access = contentAccess()
         guard observeAvailability(app: app, now: now, idleSeconds: idleSeconds) else { return nil }
         let context = readContext(for: app, access: access)
         guard access.canRead else { return nil }
-        sampleFrontmostAsync(
-            context: context,
-            now: now,
-            force: force,
-            idleSeconds: idleSeconds,
-            prepare: { pid in
-                readers.prepare(&accessibilityActivation, pid, now, access)
-                return accept(access)
-            },
-            read: readers.tree,
-            currentContext: { [weak self] in self?.frontmostContext() }
-        )
+        let switchedContext = !(context?.matches(treeContext) ?? false)
+        if pollPeriodicTree || force || switchedContext {
+            sampleFrontmostAsync(
+                context: context,
+                now: now,
+                force: force,
+                idleSeconds: idleSeconds,
+                prepare: { pid in
+                    readers.prepare(&accessibilityActivation, pid, now, access)
+                    return accept(access)
+                },
+                read: readers.tree,
+                currentContext: { [weak self] in self?.frontmostContext() }
+            )
+        }
         guard includeText, access.canRead else { return nil }
         let observation = sampleTextInput(
             context: context,
@@ -124,6 +142,7 @@ extension CollectionSession {
             return
         }
         guard !frontmostSampleInFlight else { return }
+        if isAXBackedOff(pid: context.app.processIdentifier, now: now) { return }
         if let pid = context.app.processIdentifier, !prepare(pid) { return }
         guard canSampleContent() else { return }
         guard context.hasWindowIdentity else {
@@ -153,9 +172,11 @@ extension CollectionSession {
             guard let roots else {
                 self.previousTree = nil
                 self.lastSnapshotText = nil
+                self.recordAXFailure(pid: context.app.processIdentifier, now: completedAt())
                 self.updateWindowTextContext(roots: [], context: current)
                 return
             }
+            self.resetAXBackoff(pid: context.app.processIdentifier)
             // AX 遍历期间可能已有输入事件写入甚至跨过十分钟段边界，故以完成时刻落盘。
             let finishedAt = completedAt()
             self.recordSnapshot(roots: roots, context: current, now: finishedAt, force: force)

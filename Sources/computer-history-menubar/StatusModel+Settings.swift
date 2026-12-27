@@ -18,7 +18,7 @@ extension StatusModel {
             return collectorConfigurationLoaded && collectorDraft != savedCollectorDraft
         case .backup:
             return backupLoaded && (backupEnabled != savedBackupEnabled || backupRepository != savedBackupRepository)
-        case .model, .routing, .access:
+        case .model, .routing, .privacy, .access:
             return false
         }
     }
@@ -28,6 +28,7 @@ extension StatusModel {
         loadTimelineSettings()
         loadConfigurationDrafts()
         if let tab { settingsTab = tab }
+        if settingsTab == .privacy { refreshRecentTargets() }
         if let settingsWindow {
             settingsWindow.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -158,6 +159,31 @@ extension StatusModel {
     func finishPermissionSetup() {
         UserDefaults.standard.set(true, forKey: "ComputerHistory.didCompleteSetup")
         setupWindow?.close()
+    }
+
+    func saveOutboundPrivacyLevel() {
+        do {
+            var settings = try SummarySettings.load(root: root)
+            settings.outboundPrivacyLevel = outboundPrivacyLevel
+            try settings.save(root: root)
+            timelineSettingsMessage = "已更新外发隐私档位：\(outboundPrivacyLevel.label)"
+        } catch {
+            timelineSettingsError = String(describing: error)
+        }
+    }
+
+    func probeLocalModels() {
+        localModelMessage = "探测中…"
+        Task { [weak self] in
+            let services = await LocalModelDiscovery.discover()
+            guard let self else { return }
+            if services.isEmpty {
+                self.localModelMessage = "未发现 Ollama / LM Studio"
+                return
+            }
+            let summary = services.map { "\($0.provider): \($0.models.count) 模型" }.joined(separator: "，")
+            self.localModelMessage = summary
+        }
     }
 
     // MARK: - 配置草稿加载与模型/端点管理
@@ -523,7 +549,9 @@ extension StatusModel {
         timelineSettingsLoaded = false
         timelineSettingsError = nil
         do {
-            timelineMode = try SummarySettings.load(root: root).timelineMode
+            let loaded = try SummarySettings.load(root: root)
+            timelineMode = loaded.timelineMode
+            outboundPrivacyLevel = loaded.outboundPrivacyLevel
             savedTimelineMode = timelineMode
             timelineSettingsLoaded = true
         } catch {
@@ -620,6 +648,7 @@ extension StatusModel {
             case .model, .routing: modelSettingsError = message
             case .collector: collectorSettingsError = message
             case .backup: reportError = message
+            case .privacy: clearHistoryError = message
             case .access: permissionMessage = message
             }
         }

@@ -91,6 +91,10 @@ public struct ObservationPolicy: Sendable {
             .application("org.keepassxc.keepassxc"),
             .application("com.apple.keychainaccess"),
             .application("com.apple.Passwords"),
+            // iPhone 镜像运行期间若被持续捕获，可能干扰手机端并触发截屏提示。
+            .application("com.apple.ScreenContinuity"),
+            // 系统认证弹窗（生物识别/密码提示）不应进入活动记录。
+            .application("com.apple.LocalAuthentication.UIAgent"),
         ])
     }
 
@@ -168,33 +172,55 @@ public struct ObservationPolicy: Sendable {
         ]
     }
 
-    /// 判定一条事件是否应被抑制。
-    ///
-    /// 应用与域名**分别**按各自默认行为 + 名单判定，任一判为不采集即抑制。
-    public func shouldSuppress(app: EventStreamApp?, window: EventStreamWindow?) -> Bool {
+    /// 抑制命中原因（不含窗口标题或 URL 原文，便于安全统计与诊断）。
+    public enum SuppressionReason: String, Sendable {
+        case privateBrowsing = "private_browsing"
+        case policyApp = "policy_app"
+        case policyURL = "policy_url"
+        case forcedBlockedDomain = "forced_blocked_domain"
+    }
+
+    /// 判定事件抑制原因；返回 nil 表示允许观测。
+    /// 多语言无痕窗口优先强制拦截，不可被白名单或清空黑名单绕过。
+    public func suppressionReason(app: EventStreamApp?, window: EventStreamWindow?) -> SuppressionReason? {
+        if PrivateBrowsingDetector.isPrivateBrowserWindow(app: app, window: window) {
+            return .privateBrowsing
+        }
         let bundleID = app?.bundleIdentifier
         if let bundleID, !bundleID.isEmpty {
             if !decide(value: bundleID, scope: .app, ruleValue: { $0.bundleID },
-                       defaultBehavior: defaultApplicationBehavior) { return true }
+                       defaultBehavior: defaultApplicationBehavior) { return .policyApp }
         } else if defaultApplicationBehavior == .doNotObserve {
-            return true
+            return .policyApp
         }
         let host = window?.url.flatMap(Self.host(from:))
         if host == nil, defaultURLBehavior == .doNotObserve {
             let isBrowser = bundleID.map(Self.browserBundleIDs.contains) == true
             let isLocalDocument = window?.url.flatMap(URL.init(string:))?.isFileURL == true
-            if isBrowser || window?.url != nil && !isLocalDocument { return true }
+            if isBrowser || window?.url != nil && !isLocalDocument { return .policyURL }
         }
         if let host,
            !decide(value: host, scope: .url, ruleValue: { $0.urlDomain },
                    defaultBehavior: defaultURLBehavior) {
-            return true
+            return .policyURL
         }
         if let host = window?.url.flatMap(Self.host(from:)),
            forcedBlockedDomains.contains(where: { Self.domain(host, matches: $0) }) {
-            return true
+            return .forcedBlockedDomain
         }
-        return false
+        return nil
+    }
+
+    /// 判定一条事件是否应被抑制。
+    ///
+    /// 应用与域名**分别**按各自默认行为 + 名单判定，任一判为不采集即抑制。
+    public func shouldSuppress(app: EventStreamApp?, window: EventStreamWindow?) -> Bool {
+        suppressionReason(app: app, window: window) != nil
+    }
+
+    /// 后台预热默认浏览器集合，避免冷启动首次策略判定阻塞采样线程。
+    public static func prewarmBrowserBundleIDs() {
+        _ = browserBundleIDs
     }
 
     // A browser can temporarily expose no address; URL allowlists must still apply.

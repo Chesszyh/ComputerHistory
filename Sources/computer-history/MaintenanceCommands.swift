@@ -220,4 +220,214 @@ enum MaintenanceCommands {
             exit(1)
         }
     }
+
+    static func runIndex(cli: CLIArguments) -> Never {
+        let root = cli.outputRoot()
+        do {
+            let result = try SearchIndex.sync(root: root, rebuild: cli.has("--rebuild"))
+            let mode = result.rebuilt ? "已重建" : "已增量更新"
+            print("检索索引\(mode)：写入 \(result.indexed) 条，移除 \(result.removed) 个过期来源。")
+            exit(0)
+        } catch {
+            warn("同步检索索引失败：\(error)")
+            exit(1)
+        }
+    }
+
+    static func runSearch(cli: CLIArguments) -> Never {
+        let root = cli.outputRoot()
+        let zone = cli.value(of: "--timezone").flatMap(TimeZone.init(identifier:)) ?? .current
+        let source = cli.value(of: "--source") ?? "summaries"
+        let kinds: Set<String>
+        switch source {
+        case "summaries": kinds = ["memory", "narrative", "daily", "weekly"]
+        case "long_term": kinds = ["long_term"]
+        case "all": kinds = ["memory", "narrative", "daily", "weekly", "long_term"]
+        default:
+            warn("--source 只支持 summaries、long_term 或 all。")
+            exit(1)
+        }
+        let limit = cli.value(of: "--limit").flatMap(Int.init) ?? 8
+        let query = SearchIndex.Query(
+            terms: cli.values(of: "--query"),
+            fromDay: cli.value(of: "--from"),
+            toDay: cli.value(of: "--to"),
+            app: cli.value(of: "--app"),
+            kinds: kinds,
+            limit: limit,
+            timeZone: zone
+        )
+        do {
+            let hits = try SearchIndex.search(root: root, query: query)
+            if (cli.value(of: "--format") ?? "text") == "json" {
+                let data = try EventStreamJSON.makeEncoder().encode(hits)
+                FileHandle.standardOutput.write(data)
+                FileHandle.standardOutput.write(Data("\n".utf8))
+            } else if hits.isEmpty {
+                print("未找到匹配记录。")
+            } else {
+                for hit in hits {
+                    print("[\(hit.localDate)] \(hit.kind) · \(hit.title) (\(hit.sourcePath))")
+                    print("  \(hit.snippet)")
+                }
+            }
+            exit(0)
+        } catch {
+            warn("检索失败：\(error)")
+            exit(1)
+        }
+    }
+
+    static func runDiagnose(cli: CLIArguments) -> Never {
+        let root = cli.outputRoot()
+        let report = DiagnosticReport.render(root: root)
+        do {
+            if let path = cli.value(of: "--file") {
+                let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+                try ActivityExport.write(report, to: url)
+            } else if !cli.has("--copy") {
+                FileHandle.standardOutput.write(Data(report.utf8))
+            }
+            if cli.has("--copy") {
+                NSPasteboard.general.clearContents()
+                guard NSPasteboard.general.setString(report, forType: .string) else {
+                    throw ReportError.invalid("写入剪贴板失败，请重试。")
+                }
+            }
+            exit(0)
+        } catch {
+            warn("导出诊断报告失败：\(error)")
+            exit(1)
+        }
+    }
+
+    static func runPause(cli: CLIArguments) -> Never {
+        let root = cli.outputRoot()
+        guard let rawDuration = cli.value(of: "--duration"),
+              let duration = CollectorControl.PauseDuration(rawValue: rawDuration) else {
+            warn("用法：computer-history pause --duration 30m|1h|tomorrow [--out <目录>]")
+            exit(1)
+        }
+        let resumeAt = duration.resumeDate()
+        do {
+            try CollectorControl.update(root: root, recording: false, pauseResumeAt: .some(resumeAt))
+            print("已\(duration.label)，将在 \(DateFormatting.dateHourMinute(resumeAt)) 自动恢复。")
+            exit(0)
+        } catch {
+            warn("设置定时暂停失败：\(error)")
+            exit(1)
+        }
+    }
+
+    static func runResume(cli: CLIArguments) -> Never {
+        let root = cli.outputRoot()
+        do {
+            try CollectorControl.update(root: root, recording: true, pauseResumeAt: .some(nil))
+            print("已恢复记录。")
+            exit(0)
+        } catch {
+            warn("恢复记录失败：\(error)")
+            exit(1)
+        }
+    }
+
+    static func runClear(cli: CLIArguments) -> Never {
+        let root = cli.outputRoot()
+        guard cli.has("--yes") else {
+            warn("彻底清除不可撤销，请显式传入 --yes 确认。")
+            exit(1)
+        }
+        let scope: HistoryClearScope
+        if let appID = cli.value(of: "--app"),
+           let fromRaw = cli.value(of: "--from"),
+           let toRaw = cli.value(of: "--to") {
+            let parser = Date.ISO8601FormatStyle(includingFractionalSeconds: false)
+            guard let start = try? parser.parse(fromRaw), let end = try? parser.parse(toRaw), end >= start else {
+                warn("--from 与 --to 需为合法 ISO8601 时间戳且结束不早于开始。")
+                exit(1)
+            }
+            scope = .applicationSession(bundleID: appID, start: start, end: end)
+        } else {
+            switch cli.value(of: "--scope") {
+            case "10m": scope = .lastTenMinutes
+            case "1h": scope = .lastHour
+            case "today": scope = .today
+            case "all": scope = .all
+            default:
+                warn("用法：computer-history clear --scope 10m|1h|today|all --yes [--out <目录>]")
+                exit(1)
+            }
+        }
+        let report = HistoryClearer.clear(root: root, scope: scope)
+        print(
+            "已清除（\(scope.label)）：段 \(report.segmentsRemoved)（裁剪 \(report.segmentsTrimmed)）、"
+                + "记忆 \(report.memoriesRemoved)、叙述 \(report.narrativeItemsRemoved)、"
+                + "请求 \(report.requestsRemoved)、报告 \(report.reportsRemoved)、"
+                + "跳过活动段 \(report.skippedActiveSegments)。"
+        )
+        if !report.failures.isEmpty {
+            for failure in report.failures { warn(failure) }
+            exit(1)
+        }
+        exit(0)
+    }
+
+    static func runLocalModels(cli: CLIArguments) -> Never {
+        final class ResultBox: @unchecked Sendable {
+            var services: [LocalModelDiscovery.Service] = []
+        }
+        let semaphore = DispatchSemaphore(value: 0)
+        let box = ResultBox()
+        Task.detached {
+            box.services = await LocalModelDiscovery.discover()
+            semaphore.signal()
+        }
+        _ = semaphore.wait(timeout: .now() + 5)
+        let services = box.services
+        if (cli.value(of: "--format") ?? "text") == "json" {
+            if let data = try? EventStreamJSON.makeEncoder().encode(services) {
+                FileHandle.standardOutput.write(data)
+                FileHandle.standardOutput.write(Data("\n".utf8))
+            }
+        } else if services.isEmpty {
+            print("未探测到运行中的本机 Ollama（11434）或 LM Studio（1234）服务。")
+        } else {
+            for service in services {
+                print("\(service.provider)（\(service.baseURL.absoluteString)）：")
+                for model in service.models {
+                    print("  - \(model)")
+                }
+            }
+        }
+        exit(0)
+    }
+
+    static func runInsights(cli: CLIArguments) -> Never {
+        let root = cli.outputRoot()
+        let endDate: Date
+        if let rawDay = cli.value(of: "--day") {
+            guard let parsed = DateFormatting.parse(rawDay, pattern: "yyyy-MM-dd", isLenient: false) else {
+                warn("--day 需形如 yyyy-MM-dd。")
+                exit(1)
+            }
+            endDate = parsed
+        } else {
+            endDate = Date()
+        }
+        let report = WeeklyInsightsAnalyzer(root: root).analyze(endingOn: endDate)
+        if (cli.value(of: "--format") ?? "text") == "json" {
+            if let data = try? EventStreamJSON.makeEncoder().encode(report) {
+                FileHandle.standardOutput.write(data)
+                FileHandle.standardOutput.write(Data("\n".utf8))
+            }
+        } else {
+            FileHandle.standardOutput.write(Data(report.renderText().utf8))
+        }
+        exit(0)
+    }
+
+    static func runMCP(cli: CLIArguments) -> Never {
+        MCPServer(root: cli.outputRoot()).runStdio()
+        exit(0)
+    }
 }

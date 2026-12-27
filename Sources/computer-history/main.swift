@@ -38,6 +38,39 @@ do {
 if cli.firstCommand == "behavior-rollup" {
     MaintenanceCommands.runBehaviorRollup(cli: cli)
 }
+if cli.firstCommand == "index" {
+    MaintenanceCommands.runIndex(cli: cli)
+}
+if cli.firstCommand == "search" {
+    MaintenanceCommands.runSearch(cli: cli)
+}
+if cli.firstCommand == "diagnose" {
+    MaintenanceCommands.runDiagnose(cli: cli)
+}
+if cli.firstCommand == "memory-consolidate" {
+    SummaryCommands.runMemoryConsolidate(cli: cli)
+}
+if cli.firstCommand == "memories-longterm" {
+    SummaryCommands.runLongTermMemories(cli: cli)
+}
+if cli.firstCommand == "pause" {
+    MaintenanceCommands.runPause(cli: cli)
+}
+if cli.firstCommand == "resume" {
+    MaintenanceCommands.runResume(cli: cli)
+}
+if cli.firstCommand == "clear" {
+    MaintenanceCommands.runClear(cli: cli)
+}
+if cli.firstCommand == "local-models" {
+    MaintenanceCommands.runLocalModels(cli: cli)
+}
+if cli.firstCommand == "insights" {
+    MaintenanceCommands.runInsights(cli: cli)
+}
+if cli.firstCommand == "mcp" {
+    MaintenanceCommands.runMCP(cli: cli)
+}
 if cli.has("permissions") {
     MaintenanceCommands.runPermissions(cli: cli)
 }

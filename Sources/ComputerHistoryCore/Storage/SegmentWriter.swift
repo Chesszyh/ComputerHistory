@@ -84,6 +84,9 @@ public final class SegmentWriter {
     private var eventCount = 0
     private var suppressedCount = 0
     private var closed = false
+    private let redactor: SensitiveTextRedactor
+    // SegmentWriter 仅由采集会话单线程调用，复用编码器避免每条事件重复构造。
+    private let encoder = EventStreamJSON.makeEncoder()
 
     /// 样本 metadata.json 是 pretty-printed 且键序固定；用 sortedKeys 保证字节可复现。
     /// 每次构造而非静态持有：`JSONEncoder` 不是 `Sendable`。
@@ -97,7 +100,8 @@ public final class SegmentWriter {
         return e
     }
 
-    public init(rootDirectoryURL: URL, start: Date) throws {
+    public init(rootDirectoryURL: URL, start: Date, redactor: SensitiveTextRedactor = .default) throws {
+        self.redactor = redactor
         let aligned = SegmentClock.alignedStart(for: start)
         let baseID = SegmentClock.segmentID(for: aligned)
         let segments = rootDirectoryURL.appendingPathComponent("segments", isDirectory: true)
@@ -118,7 +122,11 @@ public final class SegmentWriter {
         try FileManager.default.createDirectory(
             at: directoryURL, withIntermediateDirectories: true)
         // 目录已独占创建，每个会话的编号与元数据保持独立。
-        FileManager.default.createFile(atPath: eventsURL.path, contents: nil)
+        FileManager.default.createFile(
+            atPath: eventsURL.path,
+            contents: nil,
+            attributes: [.posixPermissions: 0o600]
+        )
         guard let h = FileHandle(forWritingAtPath: eventsURL.path) else {
             throw CocoaError(.fileWriteNoPermission)
         }
@@ -127,8 +135,11 @@ public final class SegmentWriter {
 
     public func append(_ record: EventStreamRecord) throws {
         guard let handle else { throw CocoaError(.fileWriteUnknown) }
-        let encoder = EventStreamJSON.makeEncoder()
         var data = try encoder.encode(record)
+        guard let cleaned = redactor.redactUTF8(data) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        data = cleaned.data
         data.append(0x0A)  // JSONL：每行一个对象
         try handle.write(contentsOf: data)
         if firstEventAt == nil { firstEventAt = record.timestamp }

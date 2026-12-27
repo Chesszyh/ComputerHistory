@@ -14,8 +14,7 @@ public struct CollectorConfig: Sendable {
     /// AX 树单帧节点上限。
     public var maxNodesPerSnapshot: Int
 
-    /// 落盘保留策略。长期运行时磁盘是必须管的资源：
-    /// 实测约 1.3 MB/分钟（≈1.9 GB/天），不限制会填满磁盘。
+    /// 落盘保留策略。
     public var retention: Retention
 
     /// 日志文件大小上限，超出即截断重开。
@@ -23,6 +22,7 @@ public struct CollectorConfig: Sendable {
     public var windowTextApplications: [String]
     public var windowTextDisabledApplications: [String]
     public var activityWatchEnabled: Bool
+    public var redaction: SensitiveTextRedactor.Config
 
     public struct Retention: Sendable {
         /// 数据中心（`segments/`）总字节上限。超出后由旧到新删除整个 segment。
@@ -47,7 +47,8 @@ public struct CollectorConfig: Sendable {
         maxLogBytes: Int = 8 * 1024 * 1024,
         windowTextApplications: [String] = [],
         windowTextDisabledApplications: [String] = [],
-        activityWatchEnabled: Bool = false
+        activityWatchEnabled: Bool = false,
+        redaction: SensitiveTextRedactor.Config = .init()
     ) {
         self.policy = policy
         self.maxNodesPerSnapshot = maxNodesPerSnapshot
@@ -56,6 +57,7 @@ public struct CollectorConfig: Sendable {
         self.windowTextApplications = windowTextApplications
         self.windowTextDisabledApplications = windowTextDisabledApplications
         self.activityWatchEnabled = activityWatchEnabled
+        self.redaction = redaction
     }
 
     // MARK: - 持久化
@@ -98,6 +100,7 @@ public struct CollectorConfig: Sendable {
             "windowTextApplications",
             "windowTextDisabledApplications",
             "activityWatchEnabled",
+            "redaction",
         ]
         try ConfigValidation.keys(dict, allowed: allowedRootKeys, path: "config")
         var config = CollectorConfig()
@@ -139,6 +142,34 @@ public struct CollectorConfig: Sendable {
                 config.retention.unsummarizedMaxAgeDays = n
             }
         }
+        if let rawRedaction = try ConfigValidation.object(dict, "redaction") {
+            let redactionKeys: Set<String> = ["enabled", "customRules", "strictCardLuhn"]
+            try ConfigValidation.keys(rawRedaction, allowed: redactionKeys, path: "redaction")
+            if let enabledRaw = rawRedaction["enabled"] {
+                guard let flag = enabledRaw as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
+                    throw ConfigError.invalidField("redaction.enabled", expected: "布尔值")
+                }
+                config.redaction.enabled = flag.boolValue
+            }
+            if let luhnRaw = rawRedaction["strictCardLuhn"] {
+                guard let flag = luhnRaw as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
+                    throw ConfigError.invalidField("redaction.strictCardLuhn", expected: "布尔值")
+                }
+                config.redaction.strictCardLuhn = flag.boolValue
+            }
+            if let rulesRaw = rawRedaction["customRules"] {
+                guard let rules = rulesRaw as? [String] else {
+                    throw ConfigError.invalidField("redaction.customRules", expected: "正则表达式字符串数组")
+                }
+                if let bad = SensitiveTextRedactor.validateCustomRules(rules) {
+                    throw ConfigError.invalidField(
+                        "redaction.customRules[\(bad.index)]",
+                        expected: "有效的正则表达式（\(bad.reason)）"
+                    )
+                }
+                config.redaction.customRules = rules
+            }
+        }
         if let policy = try ConfigValidation.object(dict, "policy") {
             config.policy = try ObservationPolicy(json: policy)
         }
@@ -164,6 +195,11 @@ public struct CollectorConfig: Sendable {
             "windowTextApplications": windowTextApplications,
             "windowTextDisabledApplications": windowTextDisabledApplications,
             "activityWatchEnabled": activityWatchEnabled,
+            "redaction": [
+                "enabled": redaction.enabled,
+                "customRules": redaction.customRules,
+                "strictCardLuhn": redaction.strictCardLuhn,
+            ],
             "retention": [
                 "maxTotalBytes": retention.maxTotalBytes,
                 "maxAgeDays": retention.maxAgeDays,

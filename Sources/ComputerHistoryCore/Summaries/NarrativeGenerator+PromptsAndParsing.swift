@@ -258,6 +258,8 @@ extension NarrativeGenerator {
     public static let systemPrompt = """
     \(SummarySettings.activityRules)
 
+    \(SummarySettings.untrustedInputRules)
+
     直接描述来源支持的动作、对象和结果。单个控件的来源类别只约束那个片段。
     不复述来源中的通用免责声明，不写“无法确认归因、发送、保存或逐字输入”。
     缺少结果时省略结果，不虚构结束状态；明确出现的失败或阻塞仍要保留。
@@ -345,6 +347,7 @@ extension NarrativeGenerator {
                 + "不使用 ~ 或其他活动分类。独立目标转换必须另开条目。P1 只可续接包含首个片段的首段。\n"
         }
         out += "十分钟只是来源时间范围；片段编号表示原文顺序，不能推断精确时刻、先后或耗时。概览供定位，保留动作、对象和关键结果。\n\n"
+        out += "<<<BEGIN UNTRUSTED CHILD SUMMARY>>>\n"
         for (index, entry) in sources.enumerated() {
             out += "### 来源 S\(index + 1) · 时刻 \(entry.timeLabel())\n"
             out += "标题：\(entry.activityTitle)\n"
@@ -352,6 +355,7 @@ extension NarrativeGenerator {
                 out += "#### 活动 S\(index + 1).A\(fragment.number)\n\(fragment.text)\n\n"
             }
         }
+        out += "<<<END UNTRUSTED CHILD SUMMARY>>>\n"
         return out
     }
 }

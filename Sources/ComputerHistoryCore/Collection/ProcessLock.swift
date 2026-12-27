@@ -63,4 +63,21 @@ public enum GenerationLock {
     public static func lockURL(_ name: String, root: URL) -> URL {
         root.appendingPathComponent(".locks").appendingPathComponent("\(name).lock")
     }
+
+    /// 只读非阻塞探测指定生成锁是否正被持有（锁文件不存在时不创建，直接返回 false）。
+    public static func isLocked(_ name: String, root: URL) -> Bool {
+        let fd = open(lockURL(name, root: root).path, O_RDONLY | O_CLOEXEC)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        if flock(fd, LOCK_SH | LOCK_NB) == 0 {
+            _ = flock(fd, LOCK_UN)
+            return false
+        }
+        return errno == EWOULDBLOCK || errno == EAGAIN
+    }
+
+    /// 探测当前是否有记忆或叙述生成任务正在运行。
+    public static func isGenerating(root: URL) -> Bool {
+        isLocked("memorize", root: root) || isLocked("narrative", root: root)
+    }
 }

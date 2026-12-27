@@ -1,4 +1,96 @@
+import CoreGraphics
 import Foundation
+
+/// 读取系统会话锁屏标记与分布式锁屏通知，作为 loginwindow 前台身份的补充信号。
+public enum ScreenLockMonitor {
+    private final class Cache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cachedLocked = false
+        private var lastReadUptime: TimeInterval = -.infinity
+        private static let ttl: TimeInterval = 1.0
+
+        func getOrRefresh() -> Bool {
+            let now = ProcessInfo.processInfo.systemUptime
+            lock.lock()
+            if now - lastReadUptime < Self.ttl {
+                let value = cachedLocked
+                lock.unlock()
+                return value
+            }
+            lock.unlock()
+
+            let fresh = Self.querySystemSessionLocked()
+            lock.lock()
+            cachedLocked = fresh
+            lastReadUptime = now
+            lock.unlock()
+            return fresh
+        }
+
+        func update(locked: Bool) {
+            lock.lock()
+            cachedLocked = locked
+            lastReadUptime = ProcessInfo.processInfo.systemUptime
+            lock.unlock()
+        }
+
+        private static func querySystemSessionLocked() -> Bool {
+            guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else {
+                return false
+            }
+            if let locked = session["CGSSessionScreenIsLocked"] as? Bool {
+                return locked
+            }
+            if let number = session["CGSSessionScreenIsLocked"] as? NSNumber {
+                return number.boolValue
+            }
+            return false
+        }
+    }
+
+    private static let cache = Cache()
+
+    public static func isSessionScreenLocked() -> Bool {
+        cache.getOrRefresh()
+    }
+
+    public static func updateCached(locked: Bool) {
+        cache.update(locked: locked)
+    }
+}
+
+/// 监听 macOS 分布式通知中心的锁屏与解锁事件。
+public final class ScreenLockObserver {
+    private var tokens: [NSObjectProtocol] = []
+
+    public init(handler: @escaping @Sendable (Bool) -> Void) {
+        let center = DistributedNotificationCenter.default()
+        let lockedToken = center.addObserver(
+            forName: NSNotification.Name("com.apple.screenIsLocked"),
+            object: nil,
+            queue: .main
+        ) { _ in
+            ScreenLockMonitor.updateCached(locked: true)
+            handler(true)
+        }
+        let unlockedToken = center.addObserver(
+            forName: NSNotification.Name("com.apple.screenIsUnlocked"),
+            object: nil,
+            queue: .main
+        ) { _ in
+            ScreenLockMonitor.updateCached(locked: false)
+            handler(false)
+        }
+        tokens = [lockedToken, unlockedToken]
+    }
+
+    deinit {
+        let center = DistributedNotificationCenter.default()
+        for token in tokens {
+            center.removeObserver(token)
+        }
+    }
+}
 
 /// 离开期间只保存起止时间和系统原因，不进入内容采样或模型总结。
 public struct AwayPeriods: Codable, Equatable, Sendable {

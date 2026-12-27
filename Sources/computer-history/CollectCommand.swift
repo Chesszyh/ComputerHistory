@@ -22,6 +22,9 @@ enum CollectCommand {
         var debugTicks = 0
         var lastInputStatus: InputListeningStatus?
         var lastInputInterruptionCount = 0
+        var resourceState = SystemResourceState.current()
+        var lastResourceCheck = Date.distantPast
+        var lastPeriodicTreePoll = Date.distantPast
         private var shutdownCompleted = false
 
         init(
@@ -118,7 +121,9 @@ enum CollectCommand {
             defer { processLease.release() }
             do {
                 try session.stop()
+                DiagnosticLedger.append(waypoint: .collectorStop, receipt: .ok, root: root)
             } catch {
+                DiagnosticLedger.append(waypoint: .collectorStop, receipt: .failed, root: root)
                 warn("停止采集时封口失败：\(error)。请检查存储空间和目录权限；该段尚未完成。")
                 return 74
             }
@@ -136,8 +141,19 @@ enum CollectCommand {
             persistInputListeningStatus()
             pollConfigurationChanges()
 
-            // 每周期读一次运行开关。文件很小，读取开销可忽略。
-            let control = CollectorControl.load(root: root)
+            let now = Date()
+            // 每周期读一次运行开关。若定时暂停到期则写回恢复状态并重建基线。
+            var control = CollectorControl.load(root: root)
+            if !control.recording, control.effectiveRecording(at: now) {
+                do {
+                    try CollectorControl.update(root: root, recording: true, pauseResumeAt: .some(nil))
+                    control.recording = true
+                    control.pauseResumeAt = nil
+                    print("定时暂停已到期，自动恢复记录。")
+                } catch {
+                    warn("定时暂停到期后写回恢复状态失败：\(error)")
+                }
+            }
             let wasPaused = session.isPaused
             session.isPaused = !control.recording
             if wasPaused, !session.isPaused {
@@ -147,7 +163,25 @@ enum CollectCommand {
             }
 
             reconcileSavedSleep()
-            let debugObservation = session.pollFrontmost(debugText: debugText)
+            if now.timeIntervalSince(lastResourceCheck) >= 30 {
+                let nextState = SystemResourceState.current()
+                if nextState != resourceState {
+                    print("资源状态切换：\(nextState.summary)")
+                    DiagnosticLedger.append(waypoint: .powerPace, receipt: .ok, root: root)
+                }
+                resourceState = nextState
+                lastResourceCheck = now
+            }
+            let pace = SamplingPace.forState(resourceState)
+            let pollPeriodicTree = now.timeIntervalSince(lastPeriodicTreePoll) >= pace.frontmostPollInterval
+            let debugObservation = session.pollFrontmost(
+                now: now,
+                debugText: debugText,
+                pollPeriodicTree: pollPeriodicTree
+            )
+            if pollPeriodicTree {
+                lastPeriodicTreePoll = now
+            }
 
             let awEnabled = collectorConfig.activityWatchEnabled && session.canSampleContent() && !session.isAway
             activityWatchSampler.update(enabled: awEnabled) { [weak self] snapshot in
@@ -156,8 +190,12 @@ enum CollectCommand {
             }
 
             let root = self.root
+            let recentInput = InputTap.secondsSinceLastInput.map { $0 < 1.0 } ?? false
             windowTextSampler.update(
                 session.windowTextContext,
+                now: now,
+                interval: pace.windowTextInterval,
+                shouldDefer: recentInput,
                 read: { [weak self] candidate in
                     guard let pid = candidate.app.processIdentifier else { return nil }
                     return try await WindowTextReader.read(
@@ -293,6 +331,10 @@ enum CollectCommand {
         }
 
         let collectorConfig = loadConfigOrExit(root: root)
+        DiagnosticLedger.configure(root: root)
+        DispatchQueue.global(qos: .utility).async {
+            ObservationPolicy.prewarmBrowserBundleIDs()
+        }
         configureLoggingAndAccessibility(
             root: root,
             collectorConfig: collectorConfig,
@@ -323,13 +365,24 @@ enum CollectCommand {
 
         do {
             try runtime.session.start()
+            DiagnosticLedger.append(waypoint: .collectorStart, receipt: .ok, root: root)
         } catch {
+            DiagnosticLedger.append(waypoint: .collectorStart, receipt: .failed, root: root)
             warn("无法开始采集：\(error)")
             processLease.release()
             exit(1)
         }
 
         let collectorPower = observeSystemPower(root: root, runtime: runtime)
+        let screenLockObserver = ScreenLockObserver { locked in
+            MainActor.assumeIsolated {
+                runtime.session.observeScreenLock(locked)
+                if locked {
+                    runtime.windowTextSampler.cancel()
+                    runtime.activityWatchSampler.update(enabled: false) { _ in }
+                }
+            }
+        }
         runtime.reconcileSavedSleep()
 
         let runSeconds = cli.value(of: "--seconds").flatMap(Double.init)
@@ -350,7 +403,7 @@ enum CollectCommand {
             }
         }
 
-        withExtendedLifetime((collectorSignals, parentLifetime, collectorPower)) {
+        withExtendedLifetime((collectorSignals, parentLifetime, collectorPower, screenLockObserver)) {
             RunLoop.current.run()
         }
         exit(0)

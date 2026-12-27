@@ -211,6 +211,7 @@ public struct CollectorSettingsDraft: Sendable, Equatable {
     public var windowTextApplications: [String]
     public var windowTextDisabledApplications: [String]
     public var activityWatchEnabled: Bool
+    public var redaction: SensitiveTextRedactor.Config
     public var maxTotalMB: String
     public var maxAgeDays: String
     public var unsummarizedDays: String
@@ -228,6 +229,7 @@ public struct CollectorSettingsDraft: Sendable, Equatable {
         windowTextApplications = config.windowTextApplications
         windowTextDisabledApplications = config.windowTextDisabledApplications
         activityWatchEnabled = config.activityWatchEnabled
+        redaction = config.redaction
         maxTotalMB = String(Double(config.retention.maxTotalBytes) / 1_048_576)
         maxAgeDays = String(config.retention.maxAgeDays)
         unsummarizedDays = String(config.retention.unsummarizedMaxAgeDays)
@@ -270,7 +272,8 @@ public struct CollectorSettingsDraft: Sendable, Equatable {
             maxLogBytes: try bytes(maxLogMB, label: "日志容量", minimum: 1),
             windowTextApplications: windowTextApplications,
             windowTextDisabledApplications: windowTextDisabledApplications,
-            activityWatchEnabled: activityWatchEnabled
+            activityWatchEnabled: activityWatchEnabled,
+            redaction: redaction
         )
         do {
             return try CollectorConfig.decode(from: config.jsonData())

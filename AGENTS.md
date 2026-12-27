@@ -5,7 +5,7 @@
 ## 开始工作
 
 - 先检查 Git 状态、当前分支及相关代码，保留使用者已有的修改。默认在仓库默认分支开发并提交；另有分支要求时遵循任务说明。
-- 从 [README](README.md) 了解使用入口，从 [采集说明](docs/collector.md) 与 [隐私说明](docs/privacy.md) 核对行为契约。环境要求以 `Package.swift` 为准，验证方法见 [CONTRIBUTING](CONTRIBUTING.md)。
+- 从 [README](README.md) 了解使用入口，从 [采集说明](docs/collector.md) 与 [隐私说明](docs/privacy.md) 核对行为契约。修改 `Accessibility`、`Collection`、`Storage`、`Models` 或签名打包前，先核对 [复盘记录](docs/postmortem/README.md)。环境要求以 `Package.swift` 为准，验证方法见 [CONTRIBUTING](CONTRIBUTING.md)。
 - 先区分问题属于源码、构建产物还是运行实例。修改代码和通过测试不代表已升级正在运行的服务。
 - 交流时先给结论；首次使用不常见术语时简要解释。报告明确区分已验证事实、推断和未覆盖范围。
 
@@ -13,14 +13,15 @@
 
 | 位置 | 职责与修改原则 |
 |---|---|
-| `Sources/ComputerHistoryCore/Accessibility` | `AXTreeReader`、`FrontmostApplication`、`InputTap`、`WindowTextReader` 等：macOS 辅助功能、输入监听与本地窗口文字识别；系统访问集中在这些模块，避免散入解析和渲染逻辑。 |
-| `Sources/ComputerHistoryCore/Collection` | `CollectionSession`、`TextInputTracker`、`CollectorConfig`、`CollectorSupervisor`、`CollectorLog` 等：采集状态、上下文归属、配置策略、进程身份与监督生命周期；改变状态时同时检查尚未写出的缓冲和差分。 |
-| `Sources/ComputerHistoryCore/Storage` | `SegmentWriter`、`SegmentPruner`、`EventArchive`、`BehaviorRollup`、`GitHubBackup`、`DateFormatting` 等：事件持久化、封口、保留策略、本地行为归档、可选私有备份与共享日期格式化缓存；不能以清理或重试覆盖已有记录。 |
-| `Sources/ComputerHistoryCore/Models` | `DeepSeekClient`、`ModelSettings`、`ModelGroups`、`ModelAPIKey`、`ModelBudgetIndex` 等：模型端点、任务模板、预算与请求台账，以及同钥匙串助手的管道通信；保持外发入口可识别、可禁用。 |
-| `Sources/ComputerHistoryCore/Summaries` | `MemoryGenerator`、`NarrativeGenerator`、`ActivityGrouping`、`ActivityReport` 等：十分钟记忆、活动归属与叙述、日报周报与材料导出。 |
-| `Sources/ComputerHistoryCore/Timeline` | `TraySnapshotLoader`、`TimelineLayout`、`TimelineEdits`、`TimelineCorrections`、`ConfigurationDrafts` 等：菜单栏增量快照、卡片布局、用户编辑纠错与设置草稿校验。 |
+| `Sources/ComputerHistoryCore/Accessibility` | `AXTreeReader`、`FrontmostApplication`、`InputTap`、`WindowTextReader`、`ScreenCaptureGuard` 等：macOS 辅助功能、输入监听、窗口文字识别与 ScreenCaptureKit 看门狗；系统访问集中在这些模块，避免散入解析和渲染逻辑。 |
+| `Sources/ComputerHistoryCore/Collection` | `CollectionSession`、`TextInputTracker`、`CollectorConfig`、`CollectorSupervisor`、`CollectorLog`、`SensitiveTextRedactor`、`PrivateBrowsingDetector`、`SystemResourcePace`、`DiagnosticLedger` 等：采集状态、上下文归属、字节级脱敏、多语言无痕拦截、电源与温控降频、脱敏足迹账本及监督生命周期；改变状态时同时检查尚未写出的缓冲和差分。 |
+| `Sources/ComputerHistoryCore/Storage` | `SegmentWriter`、`SegmentPruner`、`EventArchive`、`BehaviorRollup`、`SearchIndex`、`HistoryClearer`、`WeeklyInsights`、`GitHubBackup`、`DateFormatting` 等：事件持久化、封口、保留策略、派生 SQLite FTS5 增量索引、级联清除、本地行为归档与七日洞察、可选私有备份与共享日期格式化缓存；不能以清理或重试覆盖已有记录。 |
+| `Sources/ComputerHistoryCore/Models` | `DeepSeekClient`、`ModelSettings`、`ModelGroups`、`ModelAPIKey`、`ModelBudgetIndex`、`ModelHealth`、`LocalModelDiscovery` 等：模型端点、任务模板、预算与请求台账、分级故障通知去噪、本机 Ollama／LM Studio 探测，以及同钥匙串助手的管道通信；保持外发入口可识别、可禁用。 |
+| `Sources/ComputerHistoryCore/Summaries` | `MemoryGenerator`、`NarrativeGenerator`、`ActivityGrouping`、`ActivityReport`、`ActivityEntities`、`LongTermMemory`、`MemorySleepConsolidator`、`SandboxedAgentSummarizer` 等：十分钟记忆、结构化线索、长期记忆与三层睡眠整合、可选沙箱只读 Agent 深度总结、活动归属与叙述、日报周报与材料导出。 |
+| `Sources/ComputerHistoryCore/Timeline` | `TraySnapshotLoader`、`TimelineLayout`、`TimelineEdits`、`TimelineCorrections`、`ConfigurationDrafts`、`RecentActivityTargets` 等：菜单栏增量快照、卡片布局、用户编辑纠错、设置草稿校验与近期活跃目标摘要。 |
+| `Sources/ComputerHistoryCore/MCP` | `MCPServer`：零依赖 stdio JSON-RPC 2.0 只读 MCP 服务（状态、带不可信边界标记的检索、七日洞察、定时暂停与恢复），不暴露破坏性清除或密钥读取能力。 |
 | `Sources/computer-history` | `main`、`CLIArguments`、`CollectCommand`、`SuperviseCommand`、`SummaryCommands`、`MaintenanceCommands`：命令解析、运行编排和退出状态；新增带值选项须在 `CLIArguments.takesValue` 登记，业务规则尽量由核心模块承担。 |
-| `Sources/computer-history-menubar` | `StatusPanel`、`TimelineViews`、`DetailPane`、`ReportsPane`、`ModelUsagePane`、`SettingsPane`、`StatusModel+*`、`DesignTokens` 等：状态、时间线与用户操作；不能在界面刷新中隐式启动采集或模型请求。 |
+| `Sources/computer-history-menubar` | `StatusPanel`、`TimelineViews`、`DetailPane`、`ReportsPane`、`ModelUsagePane`、`SettingsPane`、`PrivacyGovernanceViews`、`StatusModel+*`、`DesignTokens` 等：状态、时间线、隐私与清理 Danger Zone 及用户操作；不能在界面刷新中隐式启动采集或模型请求。 |
 | `Sources/computer-history-credentials` | 独立签名的钥匙串读写助手，不依赖业务模块；升级默认保留已授权二进制，修改协议前须显式安排迁移。 |
 | `Tests`、`scripts` | 合成数据回归、代码规范门禁（`CodeStyleTests`）及进程与原生面板集成验证；脚本复用核心的身份与控制机制。 |
 
@@ -46,6 +47,13 @@
 - 记忆前驱按事件顺序选择，重写不能产生自引用或未来引用；模型输出不能直接当作已验证事实。
 - 存储格式或配置契约变更应考虑现有数据的读取与升级路径，禁止为通过测试而重写用户数据。
 
+### 界面与性能边界
+
+- 积压统计与快捷触发动作必须对齐相同时间窗（例如仅针对今天与昨天），避免把远古历史缺口报作实时积压或由快捷按钮触发无界跨月重算；按钮运行态须探测真实进程锁（如 `GenerationLock.isGenerating`），不用固定秒数定时器冒充后台进度。
+- 菜单栏 `@MainActor` 回调（含按钮与浮层打开）禁止同步扫描目录、解析大文件、同步 SQLite 或发起 IOKit／WindowServer IPC（进程间通信）；应复用缓存快照或放入 `Task.detached`，并以原地轻量状态反馈替代界面冻结。
+- 菜单栏 `NSPopover` 保持静态固定高度与清晰留白，不内嵌动态展开／收缩列表（避免 macOS `NSPopover` 回缩跳动），也不依赖 `.menuStyle(.borderlessButton)` 保留自定义背景；不可逆清理须置于独立设置页的“危险操作区（Danger Zone）”，明确列出时间范围、将被删除与不受影响的数据清单，并要求二次确认（全量清除须输入确认短语，局部范围须勾选确认框）。
+- 高频路径（1 Hz 监督循环、逐事件采集、每帧 AX 遍历）与列表加载须按上千段、上万条记录的长期规模设计：系统状态查询加 TTL（生存时间）缓存、目录扫描用文件戳门控、重型 AX 属性预检仅限 `AXTextArea`（不落到 `AXStaticText`）、账本与日志采用 `O_APPEND` 追加并惰性裁剪、列表与目标读取用轻量解码结构跳过大字段、大文件派生索引按 `doc_id` 哈希增量更新。
+
 ## 验证与运行环境
 
 - 按改动影响选择验证，命令见 [CONTRIBUTING](CONTRIBUTING.md)。纯文档修改检查事实与链接，无需重复所有测试。
@@ -70,6 +78,7 @@
 
 ## 提交与公开发布
 
+- **提交前文档核对门禁（Before-Commit Hook）**：每次执行 `git commit` 前，必须对照待提交改动检查全仓相关文档（`README.md`、`AGENTS.md`、`CONTRIBUTING.md`、`docs/collector.md`、`docs/privacy.md`、`docs/distribution.md`、`docs/agent-skill.md`、`skills/computerhistory-recall/SKILL.md` 与 `docs/postmortem/`；涉及版本发布时另核对 `VERSION` 与双语 `CHANGELOG`），将已过时的命令、配置项、文件结构、隐私边界、界面入口和复盘记录同步更新，确认相对链接有效且 `AGENTS.md` 不超 24 KB 预算后再提交。
 - 按完整行为组织提交。提交说明只写最终行为和理解它所必需的信息，不复述试错过程。
 - 提交前检查差异与敏感内容；不要提交密钥、真实活动、构建目录或私人研究材料。尊重 [LICENSE](LICENSE) 与 [来源说明](docs/provenance.md)。
 - 本地提交、远端推送、CI（持续集成）通过和服务部署是不同状态，交付时分别报告。推送与发布以任务授权为准，已有授权不重复询问。

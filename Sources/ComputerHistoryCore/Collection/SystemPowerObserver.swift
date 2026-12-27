@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import IOKit
+import IOKit.ps
 import IOKit.pwr_mgt
 
 /// 监听 macOS IOKit 系统睡眠、完整唤醒通知与合盖状态。
@@ -46,6 +47,14 @@ public final class SystemPowerObserver {
         guard display != kCGNullDirectDisplay, CGDisplayIsActive(display) != 0,
               CGDisplayIsAsleep(display) == 0 else { return false }
         return CGDisplayIsBuiltin(display) == 0 || !readLidClosed()
+    }
+
+    public static func isOnBatteryPower() -> Bool {
+        guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let sourceType = IOPSGetProvidingPowerSourceType(snapshot)?.takeRetainedValue() else {
+            return false
+        }
+        return (sourceType as String) == kIOPSBatteryPowerValue
     }
 
     static func readLidClosed() -> Bool {

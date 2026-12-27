@@ -3,137 +3,319 @@ import SwiftUI
 
 // MARK: - 运行状态弹出层
 
-/// 顶栏状态胶囊弹出的运行指标、积压总结操作与记录/总结快捷开关。
+/// 顶栏状态胶囊弹出的固定高度运行状态浮层；展开治理与危险清理操作均位于独立设置页。
 struct RuntimeStatusPopover: View {
     @ObservedObject var model: StatusModel
     @Binding var isPresented: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.md) {
-            HStack {
-                Text("运行状态")
-                    .font(DesignTokens.Typography.bodySemibold)
-                Spacer()
+            headerRow
+            backlogBanner
+            RuntimeMetricsGrid(model: model)
+            controlsCard
+            timedPauseRow
+            privacySettingsRow
+            Divider().opacity(0.4)
+            footerRow
+        }
+        .padding(DesignTokens.Spacing.lg)
+        .frame(width: 352)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var headerRow: some View {
+        HStack(spacing: DesignTokens.Spacing.sm) {
+            Text("运行状态")
+                .font(DesignTokens.Typography.headline)
+            Spacer()
+            HStack(spacing: DesignTokens.Spacing.xs) {
+                Circle()
+                    .fill(listeningDotColor)
+                    .frame(width: 6, height: 6)
                 Text(model.status.inputListening?.label ?? "输入监听状态未知")
-                    .font(DesignTokens.Typography.caption)
+                    .font(DesignTokens.Typography.captionMedium)
                     .foregroundStyle(.secondary)
             }
+            .padding(.horizontal, DesignTokens.Spacing.sm)
+            .padding(.vertical, DesignTokens.Spacing.xxs + 1)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+            )
+        }
+    }
 
-            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm6) {
-                HStack(spacing: DesignTokens.Spacing.sm6) {
+    private var backlogBanner: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+            HStack(spacing: DesignTokens.Spacing.sm) {
+                if model.isGenerating {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
                     Image(systemName: model.hasPendingBacklog ? "tray.full.fill" : "checkmark.circle.fill")
                         .font(DesignTokens.Typography.footnote)
                         .foregroundStyle(model.hasPendingBacklog ? Color.orange : Color.green)
-                    Text(backlogSummaryText)
-                        .font(DesignTokens.Typography.footnoteMedium)
-                        .foregroundStyle(.primary)
-                    Spacer()
                 }
-
-                HStack(spacing: DesignTokens.Spacing.sm) {
-                    Button {
-                        model.requestFlush()
-                    } label: {
-                        Label(
-                            model.isFlushPending ? "已请求生成…" : "立即生成",
-                            systemImage: model.isFlushPending ? "checkmark" : "bolt.fill"
-                        )
+                Text(backlogSummaryText)
+                    .font(DesignTokens.Typography.footnoteMedium)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer(minLength: DesignTokens.Spacing.sm)
+                Button {
+                    model.requestFlush()
+                } label: {
+                    Label(flushButtonTitle, systemImage: flushButtonIcon)
                         .font(DesignTokens.Typography.captionMedium)
-                    }
-                    .controlSize(.small)
-                    .disabled(!model.status.process.running || !model.control.summarizing || model.isFlushPending)
-                    .accessibilityIdentifier("popover-flush-backlog")
-
-                    if !model.status.process.running {
-                        Text("采集器未运行")
-                            .font(DesignTokens.Typography.caption)
-                            .foregroundStyle(.secondary)
-                    } else if !model.control.summarizing {
-                        Text("已暂停模型总结")
-                            .font(DesignTokens.Typography.caption)
-                            .foregroundStyle(.secondary)
-                    } else if model.isFlushPending {
-                        Text("等待后台处理")
-                            .font(DesignTokens.Typography.caption)
-                            .foregroundStyle(.secondary)
-                    }
                 }
-            }
-            .padding(DesignTokens.Spacing.sm)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous)
-                    .fill(Color.primary.opacity(0.04))
-            )
-
-            RuntimeMetricsGrid(model: model)
-
-            Divider().opacity(0.4)
-
-            VStack(alignment: .leading, spacing: 0) {
-                ToggleRow(
-                    title: "记录活动",
-                    subtitle: "关闭后不再采样，也不写入事件",
-                    isOn: Binding(
-                        get: { model.control.recording },
-                        set: { model.setRecording($0) }
-                    )
-                )
-                Divider().opacity(0.4)
-                ToggleRow(
-                    title: "模型总结",
-                    subtitle: "关闭后暂停自动总结",
-                    isOn: Binding(
-                        get: { model.control.summarizing },
-                        set: { model.setSummarizing($0) }
-                    )
-                )
+                .controlSize(.small)
+                .disabled(flushDisabled)
+                .accessibilityIdentifier("popover-flush-backlog")
             }
 
-            Divider().opacity(0.4)
-
-            HStack {
-                Button {
-                    isPresented = false
-                    model.openLog()
-                } label: {
-                    Label("查看日志", systemImage: "doc.plaintext")
-                        .font(DesignTokens.Typography.captionMedium)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("open-log")
-
-                Spacer()
-
-                Button {
-                    isPresented = false
-                    model.openSettingsWindow()
-                } label: {
-                    Label("打开设置…", systemImage: "gearshape")
-                        .font(DesignTokens.Typography.captionMedium)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
+            if !model.status.process.running {
+                Text("采集器未运行，启动后可继续生成总结。")
+                    .font(DesignTokens.Typography.caption)
+                    .foregroundStyle(.secondary)
+            } else if !model.control.summarizing {
+                Text("已暂停模型总结，开启后可处理积压。")
+                    .font(DesignTokens.Typography.caption)
+                    .foregroundStyle(.secondary)
+            } else if model.isFlushPending && !model.isGenerating {
+                Text("已通知后台调度，正在等待启动…")
+                    .font(DesignTokens.Typography.caption)
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(DesignTokens.Spacing.lg14)
-        .frame(width: 316)
+        .padding(.horizontal, DesignTokens.Spacing.md)
+        .padding(.vertical, DesignTokens.Spacing.md10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous)
+                .fill(backlogBannerFill)
+                .overlay(
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous)
+                        .strokeBorder(backlogBannerBorder, lineWidth: 0.5)
+                )
+        )
+    }
+
+    private var controlsCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ToggleRow(
+                title: "记录活动",
+                subtitle: recordingSubtitle,
+                isOn: Binding(
+                    get: { model.control.recording },
+                    set: { model.setRecording($0) }
+                )
+            )
+            .padding(.horizontal, DesignTokens.Spacing.md)
+            .padding(.vertical, DesignTokens.Spacing.xs)
+
+            Divider()
+                .opacity(0.4)
+                .padding(.horizontal, DesignTokens.Spacing.md)
+
+            ToggleRow(
+                title: "模型总结",
+                subtitle: "关闭后暂停自动总结",
+                isOn: Binding(
+                    get: { model.control.summarizing },
+                    set: { model.setSummarizing($0) }
+                )
+            )
+            .padding(.horizontal, DesignTokens.Spacing.md)
+            .padding(.vertical, DesignTokens.Spacing.xs)
+        }
+        .background(
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous)
+                .fill(DesignTokens.Colors.cardBackground)
+                .overlay(
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous)
+                        .strokeBorder(DesignTokens.Colors.cardBorder, lineWidth: 0.5)
+                )
+        )
+    }
+
+    private var timedPauseRow: some View {
+        HStack(spacing: DesignTokens.Spacing.sm6) {
+            Image(systemName: "timer")
+                .font(DesignTokens.Typography.captionMedium)
+                .foregroundStyle(.secondary)
+            Text("定时暂停")
+                .font(DesignTokens.Typography.footnoteMedium)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: DesignTokens.Spacing.xs)
+            if !model.control.recording, model.control.pauseResumeAt != nil {
+                capsuleAction("立即恢复", tint: Color.accentColor) {
+                    model.setRecording(true)
+                }
+            } else {
+                capsuleAction("30 分钟", tint: .primary) {
+                    model.pauseFor(.thirtyMinutes)
+                }
+                capsuleAction("1 小时", tint: .primary) {
+                    model.pauseFor(.oneHour)
+                }
+                capsuleAction("至明天", tint: .primary) {
+                    model.pauseFor(.untilTomorrow)
+                }
+            }
+        }
+        .padding(.horizontal, DesignTokens.Spacing.md)
+        .padding(.vertical, DesignTokens.Spacing.sm)
+        .background(
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous)
+                .fill(DesignTokens.Colors.cardBackground)
+                .overlay(
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous)
+                        .strokeBorder(DesignTokens.Colors.cardBorder, lineWidth: 0.5)
+                )
+        )
+    }
+
+    private func capsuleAction(_ title: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(DesignTokens.Typography.captionMedium)
+                .foregroundStyle(tint)
+                .padding(.horizontal, DesignTokens.Spacing.sm)
+                .padding(.vertical, DesignTokens.Spacing.xs)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(tint.opacity(tint == .primary ? 0.08 : 0.14))
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var privacySettingsRow: some View {
+        Button {
+            isPresented = false
+            model.openSettingsWindow(tab: .privacy)
+        } label: {
+            HStack(spacing: DesignTokens.Spacing.sm6) {
+                Image(systemName: "shield.lefthalf.filled")
+                    .font(DesignTokens.Typography.captionMedium)
+                    .foregroundStyle(.secondary)
+                Text("隐私治理与数据清理…")
+                    .font(DesignTokens.Typography.footnoteMedium)
+                    .foregroundStyle(.primary)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(DesignTokens.Typography.disclosureChevron)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, DesignTokens.Spacing.md)
+            .padding(.vertical, DesignTokens.Spacing.sm + 1)
+            .background(
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous)
+                    .fill(DesignTokens.Colors.cardBackground)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous)
+                            .strokeBorder(DesignTokens.Colors.cardBorder, lineWidth: 0.5)
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var footerRow: some View {
+        HStack(spacing: DesignTokens.Spacing.md) {
+            Button {
+                isPresented = false
+                model.openLog()
+            } label: {
+                Label("查看日志", systemImage: "doc.plaintext")
+                    .font(DesignTokens.Typography.captionMedium)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("open-log")
+
+            Button {
+                model.copyRedactedDiagnosis()
+            } label: {
+                Label(
+                    model.copiedDiagnosis ? "已复制诊断" : "复制诊断",
+                    systemImage: model.copiedDiagnosis ? "checkmark" : "doc.on.clipboard"
+                )
+                .font(DesignTokens.Typography.captionMedium)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(model.copiedDiagnosis ? Color.green : .secondary)
+            .accessibilityIdentifier("copy-redacted-diagnosis")
+
+            Spacer()
+
+            Button {
+                isPresented = false
+                model.openSettingsWindow()
+            } label: {
+                Label("打开设置…", systemImage: "gearshape")
+                    .font(DesignTokens.Typography.captionMedium)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
+        }
+    }
+
+    private var listeningDotColor: Color {
+        guard model.status.process.running else { return .secondary }
+        guard let listening = model.status.inputListening else { return .secondary }
+        return (listening.enabled && listening.keyboard) ? .green : .orange
+    }
+
+    private var flushDisabled: Bool {
+        !model.status.process.running || !model.control.summarizing || model.isGenerating || model.isFlushPending
+    }
+
+    private var flushButtonTitle: String {
+        if model.isGenerating { return "生成中…" }
+        if model.isFlushPending { return "已请求…" }
+        return "立即生成"
+    }
+
+    private var flushButtonIcon: String {
+        if model.isGenerating || model.isFlushPending { return "hourglass" }
+        return "bolt.fill"
+    }
+
+    private var backlogBannerFill: Color {
+        if model.isGenerating { return Color.accentColor.opacity(0.06) }
+        if model.hasPendingBacklog { return Color.orange.opacity(0.06) }
+        return DesignTokens.Colors.cardBackground
+    }
+
+    private var backlogBannerBorder: Color {
+        if model.isGenerating { return Color.accentColor.opacity(0.22) }
+        if model.hasPendingBacklog { return Color.orange.opacity(0.22) }
+        return DesignTokens.Colors.cardBorder
+    }
+
+    private var recordingSubtitle: String {
+        if !model.control.recording, let resumeAt = model.control.pauseResumeAt {
+            return "将在 \(DateFormatting.hourMinute(resumeAt)) 自动恢复"
+        }
+        return "关闭后不再采样，也不写入事件"
     }
 
     private var backlogSummaryText: String {
+        if model.isGenerating { return "后台正在生成总结与归纳" }
         let pending = model.status.memories.pendingSegments
         let unmerged = model.unmergedSummaryCount
         if pending > 0 && unmerged > 0 {
-            return "积压 \(pending) 段待总结 · \(unmerged) 条待归纳"
+            return "\(pending) 段待总结 · \(unmerged) 条近期未归纳"
         }
         if pending > 0 {
-            return "当前有 \(pending) 段积压待总结"
+            return "\(pending) 段积压待总结"
         }
         if unmerged > 0 {
-            return "当前有 \(unmerged) 条记忆待归纳"
+            return "\(unmerged) 条近期记忆待归纳"
         }
-        return "暂无积压总结"
+        return "近期总结已就绪"
     }
 }
 
@@ -223,7 +405,7 @@ struct RuntimeMetricsGrid: View {
     var body: some View {
         let status = model.status
         VStack(alignment: .leading, spacing: 8) {
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 MetricCard(
                     title: "事件量",
                     value: "\(status.data.eventCount)",
@@ -301,12 +483,16 @@ struct MetricCard: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.horizontal, DesignTokens.Spacing.md)
+        .padding(.vertical, DesignTokens.Spacing.md10 - 1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(0.03))
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous)
+                .fill(DesignTokens.Colors.cardBackground)
+                .overlay(
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.md, style: .continuous)
+                        .strokeBorder(DesignTokens.Colors.cardBorder, lineWidth: 0.5)
+                )
         )
     }
 }

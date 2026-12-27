@@ -175,6 +175,12 @@ enum SuperviseCommand {
         var rollup: BehaviorRollup
         var runningRollup: CollectorSupervisor.Child?
         var observedSegments: Set<String>
+        var lastConsolidationDay: String?
+        var cachedPace: SamplingPace = SamplingPace.current()
+        var nextPaceCheck = Date().addingTimeInterval(30)
+        var segmentsDirStamp: String?
+        var cachedSealed: Set<String> = []
+        var nextSegmentScan = Date.distantPast
     }
 
     private static func runSupervisorLoop(
@@ -285,6 +291,8 @@ enum SuperviseCommand {
                     ? "生成任务完成：\(current.label)"
                     : "生成任务失败：\(current.label)（退出码 \(code)），请检查日志。"
             )
+            let waypoint: DiagnosticWaypoint = current.label == "叙述层" ? .narrative : .memorize
+            DiagnosticLedger.append(waypoint: waypoint, receipt: code == 0 ? .ok : .failed, root: ctx.root)
             if current.label == "叙述层" { state.completedRealtime = true }
             let entries = (try? FileManager.default.contentsOfDirectory(atPath: ctx.memoriesDir.path)) ?? []
             let hasPendingMemories = ctx.backlog.completedSegmentIDs().contains { segID in
@@ -307,6 +315,13 @@ enum SuperviseCommand {
                     ? "生成任务完成：\(current.label)"
                     : "生成任务失败：\(current.label)（退出码 \(code)），请检查日志。"
             )
+            let waypoint: DiagnosticWaypoint
+            switch current.label {
+            case "GitHub 私有备份": waypoint = .backup
+            case "长期记忆整合": waypoint = .memorySleep
+            default: waypoint = .report
+            }
+            DiagnosticLedger.append(waypoint: waypoint, receipt: code == 0 ? .ok : .failed, root: ctx.root)
             state.runningBackground = nil
         }
 
@@ -342,39 +357,41 @@ enum SuperviseCommand {
         }
 
         let control = CollectorControl.load(root: ctx.root)
-        let sealed = Set(ctx.backlog.completedSegmentIDs())
-        if state.runningRollup == nil {
-            do {
-                if try state.rollup.hasPendingSegments(sealed) {
-                    state.runningRollup = ctx.spawn(["behavior-rollup", "--out", ctx.root.path])
-                    if state.runningRollup != nil { print("生成任务启动：行为归档") }
-                }
-            } catch {
-                warn("无法检查行为归档：\(error.localizedDescription)")
-            }
+        let now = Date()
+        if now >= state.nextPaceCheck {
+            state.cachedPace = SamplingPace.current()
+            state.nextPaceCheck = now.addingTimeInterval(30)
         }
+        let pace = state.cachedPace
+        let manual = control.flushRequested
+        refreshSegmentsAndRollup(ctx: ctx, state: &state, now: now, pace: pace, manual: manual)
 
-        if !sealed.subtracting(state.observedSegments).isEmpty, ctx.memorizeInterval > 0 {
-            state.nextMemorize = Date()
-        }
-        state.observedSegments = sealed
-
+        let canScheduleBackground = !pace.deferBackgroundWork || state.backgroundRequested
         if state.completedRealtime,
            control.summarizing,
+           canScheduleBackground,
            ctx.memorizeInterval > 0 || state.backgroundRequested,
-           Date() >= state.nextBackground,
+           now >= state.nextBackground,
            state.pendingBackground.isEmpty,
            state.runningBackground == nil {
             state.backgroundRequested = false
-            state.nextBackground = Date().addingTimeInterval(ctx.memorizeInterval)
-            state.pendingBackground = [
+            state.nextBackground = now.addingTimeInterval(ctx.memorizeInterval)
+            var tasks: [GenerationTask] = [
                 GenerationTask(label: "日报／周报", arguments: ["report", "--out", ctx.root.path]),
                 GenerationTask(label: "GitHub 私有备份", arguments: ["backup", "--automatic", "--out", ctx.root.path]),
             ]
+            let todayKey = DateFormatting.day(now)
+            if ctx.noModelArgs.isEmpty && !pace.deferBackgroundWork && state.lastConsolidationDay != todayKey {
+                state.lastConsolidationDay = todayKey
+                tasks.append(GenerationTask(
+                    label: "长期记忆整合",
+                    arguments: ["memory-consolidate", "--extract", "--sleep", "--out", ctx.root.path]
+                ))
+            }
+            state.pendingBackground = tasks
         }
 
-        let manual = control.flushRequested
-        if manual || ctx.memorizeInterval > 0, manual || Date() >= state.nextMemorize {
+        if manual || ctx.memorizeInterval > 0, manual || now >= state.nextMemorize {
             guard state.pending.isEmpty, state.running == nil else { return }
             if manual {
                 do {
@@ -387,10 +404,10 @@ enum SuperviseCommand {
             guard control.summarizing else { return }
             if manual {
                 state.backgroundRequested = true
-                state.nextBackground = Date()
+                state.nextBackground = now
                 print("收到立即生成请求。")
             }
-            state.nextMemorize = Date().addingTimeInterval(ctx.memorizeInterval)
+            state.nextMemorize = now.addingTimeInterval(ctx.memorizeInterval)
             state.pending = [
                 GenerationTask(
                     label: "十分钟记忆",
@@ -405,5 +422,39 @@ enum SuperviseCommand {
                 ),
             ]
         }
+    }
+
+    private static func refreshSegmentsAndRollup(
+        ctx: LoopContext,
+        state: inout LoopState,
+        now: Date,
+        pace: SamplingPace,
+        manual: Bool
+    ) {
+        let segmentsURL = ctx.root.appendingPathComponent("segments")
+        let currentDirStamp = SearchIndex.stampString(for: segmentsURL)
+        let needsSegmentScan = manual
+            || state.cachedSealed.isEmpty
+            || currentDirStamp != state.segmentsDirStamp
+            || now >= state.nextSegmentScan
+        guard needsSegmentScan else { return }
+        let sealed = Set(ctx.backlog.completedSegmentIDs())
+        state.segmentsDirStamp = currentDirStamp
+        state.cachedSealed = sealed
+        state.nextSegmentScan = now.addingTimeInterval(5)
+        if state.runningRollup == nil, !pace.deferBackgroundWork {
+            do {
+                if try state.rollup.hasPendingSegments(sealed) {
+                    state.runningRollup = ctx.spawn(["behavior-rollup", "--out", ctx.root.path])
+                    if state.runningRollup != nil { print("生成任务启动：行为归档") }
+                }
+            } catch {
+                warn("无法检查行为归档：\(error.localizedDescription)")
+            }
+        }
+        if !sealed.subtracting(state.observedSegments).isEmpty, ctx.memorizeInterval > 0 {
+            state.nextMemorize = now
+        }
+        state.observedSegments = sealed
     }
 }

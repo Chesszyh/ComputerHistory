@@ -42,4 +42,4 @@ python3 ~/Applications/ComputerHistory.app/Contents/Resources/manage-install.py 
 
 ## 构建签名与公证
 
-`scripts/bundle-app.py` 将已构建的三个程序封装为应用。本机使用已有持久签名；正式分发可设置 `CODESIGN_IDENTITY` 为 Developer ID，打包脚本支持通过 `NOTARY_PROFILE` 使用已经配置的公证凭据提交并装订票据。没有提供相应身份或凭据时，不会宣称已完成 Developer ID 签名或公证。
+`scripts/bundle-app.py` 将已构建的三个程序封装为应用。本机使用已有持久签名；正式分发可设置 `CODESIGN_IDENTITY` 为 Developer ID，打包脚本 `scripts/package-release.sh` 支持 `--require-signing`（缺签名身份时立即失败）、`--dmg`（生成 DMG 镜像）、`.app` 深度验签及临时目录 CLI 自检（`--help`、`--schema-version`、`diagnose --redact`），并支持通过 `NOTARY_PROFILE` 使用已经配置的公证凭据提交并装订票据。没有提供相应身份或凭据时，不会宣称已完成 Developer ID 签名或公证。

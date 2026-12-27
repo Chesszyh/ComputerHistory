@@ -25,7 +25,17 @@ struct CLIArguments {
             "--since",
             "--retry-delay",
             "--memorize-interval",
-            "--memorize-batch":
+            "--memorize-batch",
+            "--query",
+            "--from",
+            "--to",
+            "--app",
+            "--source",
+            "--timezone",
+            "--delete",
+            "--scope",
+            "--duration",
+            "--agent-backend":
             return true
         default:
             return false
@@ -49,9 +59,7 @@ struct CLIArguments {
             tokens.append(current)
             if Self.takesValue(current), index + 1 < arguments.count {
                 let candidate = arguments[index + 1]
-                if !pairs.contains(where: { $0.flag == current }) {
-                    pairs.append((current, candidate))
-                }
+                pairs.append((current, candidate))
                 if !candidate.hasPrefix("--") {
                     index += 2
                     continue
@@ -76,6 +84,11 @@ struct CLIArguments {
     /// 取 `--flag value` 形态的参数值（第一个匹配项）。
     func value(of flag: String) -> String? {
         optionPairs.first(where: { $0.flag == flag })?.value
+    }
+
+    /// 取可重复出现的 `--flag value` 形态的全部参数值。
+    func values(of flag: String) -> [String] {
+        optionPairs.filter { $0.flag == flag }.map(\.value)
     }
 
     /// 解析 `--out`，缺省用默认目录 `~/.computer-history`。
@@ -127,11 +140,35 @@ func printUsage() {
                                             采集活动并写入 segments/
       computer-history supervise --daemon   后台常驻（脱离终端会话，崩溃自动重启）
       computer-history memorize [--limit N] [--segment <id>] [--print] [--overwrite]
-                                [--granularity 10min]
-                                            把已封口的段写成记忆文件
+                                [--granularity 10min] [--agent-backend pi|codex]
+                                            把已封口的段写成记忆文件（可选沙箱只读 Agent 深度总结）
       computer-history segments             列出可生成记忆的段
       computer-history behavior-rollup [--out <目录>]
                                             在本地追加已封口段和离开时段的行为统计
+      computer-history index [--rebuild] [--out <目录>]
+                                            同步或重建本地 SQLite FTS5 检索索引
+      computer-history search [--query <词>] [--from yyyy-MM-dd] [--to yyyy-MM-dd]
+                              [--app <应用>] [--source summaries|long_term|all] [--limit N] [--format text|json]
+                                            查询派生本地检索索引
+      computer-history diagnose [--redact] [--file <路径>] [--copy] [--out <目录>]
+                                            生成不含正文、标题、URL 与密钥的脱敏诊断摘要
+      computer-history memory-consolidate [--extract] [--sleep] [--dry-run] [--day yyyy-MM-dd]
+                                          [--limit N] [--no-model] [--print] [--out <目录>]
+                                            高门槛提炼活动长期记忆并执行三层睡眠整合
+      computer-history memories-longterm [--archived] [--delete <id>] [--clear] [--format text|json] [--out <目录>]
+                                            查看或清理来自屏幕活动的长期记忆
+      computer-history local-models [--format text|json]
+                                            探测本机 Ollama 或 LM Studio 可用模型
+      computer-history insights [--day yyyy-MM-dd] [--format text|json] [--out <目录>]
+                                            零 token 本地 7 日行为洞察与跨天重复模式检测
+      computer-history mcp [--out <目录>]
+                                            启动零依赖 stdio 只读 MCP 服务器
+      computer-history pause --duration 30m|1h|tomorrow [--out <目录>]
+                                            定时暂停记录并在到期后自动恢复
+      computer-history resume [--out <目录>]
+                                            立即恢复记录并清空定时暂停
+      computer-history clear --scope 10m|1h|today|all [--app <bundleID> --from <iso> --to <iso>] [--yes] [--out <目录>]
+                                            彻底清除指定范围的原始段、记忆、叙述与请求快照
       computer-history narrative [--limit N] [--day <yyyy-MM-dd> | --recent] [--print] [--overwrite] [--wait-lock]
                                             把记忆归纳成前端叙述条目
       computer-history report [--kind daily|weekly] [--day yyyy-MM-dd] [--no-model] [--overwrite] [--wait-lock] [--print]

@@ -21,6 +21,7 @@ public enum ReportKind: String, Codable, CaseIterable, Sendable {
         区分讨论、尝试和已有结果；不根据窗口出现推断完成，不推断人格、心理状态或效率分数。
         “无明显活动”表示没有足够操作证据，不写成持续阅读或工作；无操作、锁屏和休眠不互相推断。
         不输出控件、节点编号、零碎点击、无关应用切换及重复背景。来源编号可用于必要的事实定位。
+        \(SummarySettings.untrustedInputRules)
         \(SummarySettings.readingEvidence)
         \(structure)
         没有材料支持的小节省略。
@@ -176,7 +177,15 @@ public enum ActivityExport {
             let dayText = entry.dayLabel(timeZone: timeZone)
             let timeText = entry.timeLabel(timeZone: timeZone)
             let statusText = entry.generationStatus ?? "unknown"
-            return "## \(dayText) \(timeText)\n来源：\(entry.id)\n状态：\(statusText)\n\n\(text(for: entry))"
+            let entities = ActivityEntities(
+                projects: entry.projects,
+                topics: entry.topics,
+                identifiers: entry.identifiers,
+                references: entry.references,
+                decisions: entry.decisions
+            )
+            let cue = entities.materialLine.map { "\($0)\n" } ?? ""
+            return "## \(dayText) \(timeText)\n来源：\(entry.id)\n状态：\(statusText)\n\(cue)\n\(text(for: entry))"
         }
         return "# \(period.title)的活动材料\n\n时区：\(timeZone.identifier)\n\n"
             + blocks.joined(separator: "\n\n") + "\n"
@@ -550,9 +559,10 @@ public struct ReportGenerator {
         input: String,
         period: ReportPeriod
     ) throws -> String {
+        let boundedInput = "<<<BEGIN UNTRUSTED CHILD SUMMARY>>>\n\(input)\n<<<END UNTRUSTED CHILD SUMMARY>>>"
         let response = try client.complete(
             system: prompt,
-            user: input,
+            user: boundedInput,
             recordingAt: root,
             task: period.kind.rawValue,
             sources: [period.id]

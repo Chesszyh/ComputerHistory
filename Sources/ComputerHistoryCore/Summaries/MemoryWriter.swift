@@ -58,7 +58,8 @@ public enum MemoryWriter {
         evidenceMaterial: String? = nil,
         noClearActivity: Bool = false,
         inputListeningDegraded: Bool = false,
-        integrityNote: String? = nil
+        integrityNote: String? = nil,
+        entities: ActivityEntities = .init()
     ) -> String {
         var out = ""
 
@@ -81,6 +82,21 @@ public enum MemoryWriter {
         if noClearActivity { out += "activity_status: no_clear_activity\n" }
         else if inputListeningDegraded { out += "activity_status: input_listening_degraded\n" }
         out += "applications: [" + digest.applications.joined(separator: ", ") + "]\n"
+        if !entities.projects.isEmpty {
+            out += "projects: \(ActivityEntities.formatFrontmatterList(entities.projects))\n"
+        }
+        if !entities.topics.isEmpty {
+            out += "topics: \(ActivityEntities.formatFrontmatterList(entities.topics))\n"
+        }
+        if !entities.identifiers.isEmpty {
+            out += "identifiers: \(ActivityEntities.formatFrontmatterList(entities.identifiers))\n"
+        }
+        if !entities.references.isEmpty {
+            out += "references: \(ActivityEntities.formatFrontmatterList(entities.references))\n"
+        }
+        if !entities.decisions.isEmpty {
+            out += "decisions: \(ActivityEntities.formatFrontmatterList(entities.decisions))\n"
+        }
         out += "---\n\n"
 
         out += "## Memory summary\n\n"

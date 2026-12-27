@@ -75,7 +75,10 @@ extension StatusModel {
         }
         flushRequested = true
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            // 1 秒后先探针刷新锁状态，使“已请求生成…”无缝衔接真实的“正在生成…”。
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            self?.refreshSlow(forceHistory: false)
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
             self?.flushRequested = false
             self?.refreshSlow(forceHistory: false)
         }
@@ -83,11 +86,89 @@ extension StatusModel {
 
     func setRecording(_ enabled: Bool) {
         do {
-            try CollectorControl.update(root: root, recording: enabled)
+            try CollectorControl.update(
+                root: root,
+                recording: enabled,
+                pauseResumeAt: enabled ? .some(nil) : nil
+            )
         } catch {
             NSLog("写入运行开关失败：\(error)")
         }
         control = CollectorControl.load(root: root)
+    }
+
+    func pauseFor(_ duration: CollectorControl.PauseDuration) {
+        let resumeAt = duration.resumeDate()
+        do {
+            try CollectorControl.update(root: root, recording: false, pauseResumeAt: .some(resumeAt))
+        } catch {
+            NSLog("写入定时暂停失败：\(error)")
+        }
+        control = CollectorControl.load(root: root)
+    }
+
+    func performClearHistory(scope: HistoryClearScope) {
+        guard !isClearingHistory else { return }
+        isClearingHistory = true
+        clearHistoryMessage = nil
+        clearHistoryError = nil
+        let targetRoot = root
+        Task { [weak self] in
+            let report = await Task.detached(priority: .userInitiated) {
+                HistoryClearer.clear(root: targetRoot, scope: scope)
+            }.value
+            guard let self, !self.stopped else { return }
+            self.isClearingHistory = false
+            if report.failures.isEmpty {
+                self.clearHistoryMessage = "已清除\(scope.label)：段 \(report.segmentsRemoved)（裁剪 \(report.segmentsTrimmed)）、"
+                    + "记忆 \(report.memoriesRemoved)、叙述 \(report.narrativeItemsRemoved)、"
+                    + "请求 \(report.requestsRemoved)、报告 \(report.reportsRemoved)，并已重建检索索引。"
+            } else {
+                self.clearHistoryError = "部分内容清除失败：" + report.failures.prefix(2).joined(separator: "；")
+            }
+            self.refreshAll(forceHistory: true)
+            self.refreshRecentTargets()
+        }
+    }
+
+    func refreshRecentTargets() {
+        let targetRoot = root
+        Task { [weak self] in
+            let targets = await Task.detached(priority: .utility) {
+                RecentActivityTargets.load(root: targetRoot)
+            }.value
+            self?.recentTargets = targets
+        }
+    }
+
+    func blockRecentApp(_ bundleID: String) {
+        updateCollectorPolicy { policy in
+            let rule = ObservationPolicy.Rule.application(bundleID)
+            if !policy.blocklist.contains(rule) {
+                policy.blocklist.append(rule)
+            }
+        }
+        refreshRecentTargets()
+    }
+
+    func blockRecentDomain(_ domain: String) {
+        updateCollectorPolicy { policy in
+            let rule = ObservationPolicy.Rule.domain(domain)
+            if !policy.blocklist.contains(rule) {
+                policy.blocklist.append(rule)
+            }
+        }
+        refreshRecentTargets()
+    }
+
+    private func updateCollectorPolicy(_ mutate: (inout ObservationPolicy) -> Void) {
+        do {
+            var config = try CollectorConfig.load(rootDirectory: root)
+            mutate(&config.policy)
+            try config.jsonData().write(to: CollectorConfig.fileURL(rootDirectory: root), options: .atomic)
+        } catch {
+            NSLog("更新采集屏蔽规则失败：\(error)")
+        }
     }
 
     func setSummarizing(_ enabled: Bool) {

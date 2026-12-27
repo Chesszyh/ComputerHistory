@@ -229,6 +229,11 @@ struct ModelUsagePane: View {
             if let error = request.error {
                 textBlock("错误", error)
             }
+            if let redacted = request.redactedCount, redacted > 0 {
+                Label("本次请求已在本地脱敏 \(redacted) 处敏感片段", systemImage: "lock.shield")
+                    .font(DesignTokens.Typography.captionMedium)
+                    .foregroundStyle(.secondary)
+            }
             textBlock("模型输出", request.output ?? "尚无输出")
             if let tokens = request.outputTokenBudget {
                 Text("本次输出额度：\(tokens) token")

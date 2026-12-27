@@ -17,12 +17,48 @@ public struct CollectorControl: Codable, Sendable, Equatable {
     /// 用文件而非信号/socket：监督进程已经在按周期读这个文件，加一个字段即可；
     /// 信号需要知道 pid 且语义容易与停止混淆。
     public var flushRequested: Bool
+    /// 定时暂停的自动恢复时刻；为 nil 表示手动永久暂停或当前正在记录。
+    public var pauseResumeAt: Date?
+
+    public enum PauseDuration: String, CaseIterable, Sendable {
+        case thirtyMinutes = "30m"
+        case oneHour = "1h"
+        case untilTomorrow = "tomorrow"
+
+        public var label: String {
+            switch self {
+            case .thirtyMinutes: return "暂停 30 分钟"
+            case .oneHour: return "暂停 1 小时"
+            case .untilTomorrow: return "暂停至明天"
+            }
+        }
+
+        public func resumeDate(from now: Date = Date(), calendar: Calendar = .current) -> Date {
+            switch self {
+            case .thirtyMinutes:
+                return now.addingTimeInterval(1800)
+            case .oneHour:
+                return now.addingTimeInterval(3600)
+            case .untilTomorrow:
+                let startOfToday = calendar.startOfDay(for: now)
+                return calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now.addingTimeInterval(86_400)
+            }
+        }
+    }
 
     public init(recording: Bool = true, summarizing: Bool = true,
-                flushRequested: Bool = false) {
+                flushRequested: Bool = false, pauseResumeAt: Date? = nil) {
         self.recording = recording
         self.summarizing = summarizing
         self.flushRequested = flushRequested
+        self.pauseResumeAt = pauseResumeAt
+    }
+
+    /// 结合定时暂停恢复时刻计算当前是否应处于记录状态。
+    public func effectiveRecording(at now: Date = Date()) -> Bool {
+        if recording { return true }
+        if let resumeAt = pauseResumeAt, now >= resumeAt { return true }
+        return false
     }
 
     public static let fileName = "control.json"
@@ -35,7 +71,8 @@ public struct CollectorControl: Codable, Sendable, Equatable {
     public static func load(root: URL) -> CollectorControl {
         do {
             let data = try Data(contentsOf: fileURL(root: root))
-            return try JSONDecoder().decode(CollectorControl.self, from: data)
+            let decoder = EventStreamJSON.makeDecoder(acceptingLegacyNumericDates: true)
+            return try decoder.decode(CollectorControl.self, from: data)
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return CollectorControl()
         } catch {
@@ -43,13 +80,13 @@ public struct CollectorControl: Codable, Sendable, Equatable {
         }
     }
 
-    // 旧版本写出的文件没有 flushRequested 字段，缺字段按 false 解码，
-    // 否则升级后第一次读取会失败并退回默认值，把使用者的开关设置一并丢掉。
+    // 旧版本写出的文件没有 flushRequested / pauseResumeAt 字段，缺字段按默认值解码。
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         recording = try c.decodeIfPresent(Bool.self, forKey: .recording) ?? true
         summarizing = try c.decodeIfPresent(Bool.self, forKey: .summarizing) ?? true
         flushRequested = try c.decodeIfPresent(Bool.self, forKey: .flushRequested) ?? false
+        pauseResumeAt = try c.decodeIfPresent(Date.self, forKey: .pauseResumeAt)
     }
 
     public func save(root: URL) throws {
@@ -57,21 +94,23 @@ public struct CollectorControl: Codable, Sendable, Equatable {
     }
 
     private func write(root: URL) throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = EventStreamJSON.makeEncoder(preservingSubseconds: true)
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try encoder.encode(self).write(to: Self.fileURL(root: root), options: .atomic)
     }
 
-    /// 只更新调用方指定的字段。
+    /// 只更新调用方指定的字段。`pauseResumeAt` 使用双层 Optional 区分“不修改”和“清空”。
     public static func update(root: URL,
                               recording: Bool? = nil,
                               summarizing: Bool? = nil,
-                              flushRequested: Bool? = nil) throws {
+                              flushRequested: Bool? = nil,
+                              pauseResumeAt: Date?? = nil) throws {
         try withLock(root: root) {
             var control = load(root: root)
             if let recording { control.recording = recording }
             if let summarizing { control.summarizing = summarizing }
             if let flushRequested { control.flushRequested = flushRequested }
+            if let pauseResumeAt { control.pauseResumeAt = pauseResumeAt }
             try control.write(root: root)
         }
     }

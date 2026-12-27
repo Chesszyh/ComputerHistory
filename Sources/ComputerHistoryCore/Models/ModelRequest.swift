@@ -25,6 +25,7 @@ public struct ModelRequest: Codable, Sendable, Equatable, Identifiable {
     public var outputTokenBudget: Int? = nil
     public var worker: CollectorProcessIdentity? = nil
     public var durationSeconds: Double? = nil
+    public var redactedCount: Int? = nil
 
     public func save(root: URL) throws {
         let dir = Self.ledgerDirectory(root: root)
@@ -74,6 +75,8 @@ public struct ModelRequest: Codable, Sendable, Equatable, Identifiable {
         case "weekly": return "周报"
         case "narrative-grouping": return "活动归属"
         case "narrative": return "活动整理"
+        case "memory-extract": return "长期记忆提炼"
+        case "memory-sleep": return "长期记忆整合"
         default: return task
         }
     }
@@ -113,6 +116,58 @@ public actor ModelRequestLoader {
         var record: ModelRequest
     }
 
+    // 列表解码跳过 system / input / output 大字符串，避免首次加载上万条请求时造成数百 MB 分配。
+    private struct SummaryRecord: Decodable {
+        var id: String
+        var startedAt: Date
+        var finishedAt: Date?
+        var model: String
+        var endpoint: String
+        var task: String
+        var sources: [String]
+        var status: String
+        var error: String?
+        var finishReason: String?
+        var usage: DeepSeekClient.Usage?
+        var pricing: ModelPricing?
+        var estimatedCost: Double?
+        var comparisonOf: String?
+        var fallbackOf: String?
+        var retryOf: String?
+        var outputTokenBudget: Int?
+        var worker: CollectorProcessIdentity?
+        var durationSeconds: Double?
+        var redactedCount: Int?
+
+        func toModelRequest() -> ModelRequest {
+            ModelRequest(
+                id: id,
+                startedAt: startedAt,
+                finishedAt: finishedAt,
+                model: model,
+                endpoint: endpoint,
+                task: task,
+                sources: sources,
+                status: status,
+                system: "",
+                input: "",
+                output: nil,
+                error: error,
+                finishReason: finishReason,
+                usage: usage,
+                pricing: pricing,
+                estimatedCost: estimatedCost,
+                comparisonOf: comparisonOf,
+                fallbackOf: fallbackOf,
+                retryOf: retryOf,
+                outputTokenBudget: outputTokenBudget,
+                worker: worker,
+                durationSeconds: durationSeconds,
+                redactedCount: redactedCount
+            )
+        }
+    }
+
     private var cached: [URL: Cached] = [:]
 
     public init() {}
@@ -125,17 +180,16 @@ public actor ModelRequestLoader {
         )) ?? []).filter { $0.pathExtension == "json" }
         let live = Set(files)
         cached = cached.filter { live.contains($0.key) }
+        let decoder = EventStreamJSON.makeDecoder(acceptingLegacyNumericDates: true)
         for file in files {
             guard let stamp = FileStamp(file) else { continue }
             if let old = cached[file], old.stamp == stamp { continue }
-            guard var value = try? ModelRequest.load(url: file) else {
+            guard let data = try? Data(contentsOf: file),
+                  let summary = try? decoder.decode(SummaryRecord.self, from: data) else {
                 cached[file] = nil
                 continue
             }
-            value.system = ""
-            value.input = ""
-            value.output = nil
-            cached[file] = Cached(stamp: stamp, record: value)
+            cached[file] = Cached(stamp: stamp, record: summary.toModelRequest())
         }
         return cached.values.map(\.record).sorted { $0.startedAt > $1.startedAt }
     }
