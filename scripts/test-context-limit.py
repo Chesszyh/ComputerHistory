@@ -26,7 +26,8 @@ class Model(http.server.BaseHTTPRequestHandler):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         model = request['model']
         self.server.calls.append((self.path, request))
-        is_report = request['messages'][-1]['content'].startswith('报告：')
+        content = request['messages'][-1]['content']
+        is_report = content.startswith('报告：') or content.startswith('<<<BEGIN UNTRUSTED CHILD SUMMARY>>>\n报告：')
         if self.server.override:
             status, error = self.server.override(request)
         else:
