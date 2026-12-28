@@ -175,24 +175,20 @@ public final class InputTap {
         if let tap, CFMachPortIsValid(tap) { return }
         if tap != nil { stop() }
         nextRecoveryAt = Date().addingTimeInterval(30)
-        var mask: CGEventMask =
-            (1 << CGEventType.leftMouseDown.rawValue) |
-            (1 << CGEventType.rightMouseDown.rawValue) |
-            (1 << CGEventType.otherMouseDown.rawValue) |
-            (1 << CGEventType.leftMouseUp.rawValue) |
-            (1 << CGEventType.rightMouseUp.rawValue) |
-            (1 << CGEventType.otherMouseUp.rawValue) |
-            (1 << CGEventType.leftMouseDragged.rawValue) |
-            (1 << CGEventType.rightMouseDragged.rawValue) |
-            (1 << CGEventType.otherMouseDragged.rawValue) |
-            (1 << CGEventType.scrollWheel.rawValue) |
-            (1 << CGEventType.tabletPointer.rawValue) |
-            (1 << CGEventType.tabletProximity.rawValue)
+        let pointerEventTypes: [CGEventType] = [
+            .leftMouseDown, .rightMouseDown, .otherMouseDown,
+            .leftMouseUp, .rightMouseUp, .otherMouseUp,
+            .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+            .scrollWheel, .tabletPointer, .tabletProximity,
+        ]
+        var mask = pointerEventTypes.reduce(CGEventMask(0)) { partial, eventType in
+            partial | (CGEventMask(1) << CGEventMask(eventType.rawValue))
+        }
 
         let canListenKeys = system.listensToKeys()
         if canListenKeys {
-            mask |= (1 << CGEventType.keyDown.rawValue)
-            mask |= (1 << CGEventType.flagsChanged.rawValue)
+            mask |= CGEventMask(1) << CGEventMask(CGEventType.keyDown.rawValue)
+            mask |= CGEventMask(1) << CGEventMask(CGEventType.flagsChanged.rawValue)
         }
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         guard let tap = system.makePort(mask, { _, type, event, refcon in
