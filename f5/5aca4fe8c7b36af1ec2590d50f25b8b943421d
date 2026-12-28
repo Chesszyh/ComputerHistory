@@ -1,0 +1,26 @@
+AGENTS.md
+  h_a0b60935de1168 81-82
+CHANGELOG.md
+  h_a0b60935de1168 3-8,12-13,76,144
+CHANGELOG.zh.md
+  h_a0b60935de1168 3-8,12-13,76,144
+CONTRIBUTING.md
+  h_a0b60935de1168 3,113,160-167
+README.md
+  h_a0b60935de1168 43
+docs/collector.md
+  h_a0b60935de1168 134-143,450
+docs/distribution.md
+  h_a0b60935de1168 3,17,33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f55aca4fe8c7b36af1ec2590d50f25b8b943421d",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
