@@ -1,0 +1,40 @@
+Sources/ComputerHistoryCore/Collection/AppVersion.swift
+  h_a0b60935de1168 1-91
+Sources/ComputerHistoryCore/Collection/DiagnosticLedger.swift
+  h_a0b60935de1168 216
+Sources/ComputerHistoryCore/MCP/MCPServer.swift
+  h_a0b60935de1168 15
+Sources/computer-history-menubar/RuntimeStatusViews.swift
+  h_a0b60935de1168 4-37,65
+Sources/computer-history-menubar/SettingsPane.swift
+  h_a0b60935de1168 86-112,114-122,124-125,130,132-133
+Sources/computer-history/CLIArguments.swift
+  h_a0b60935de1168 189-190
+Sources/computer-history/MaintenanceCommands.swift
+  h_a0b60935de1168 43-47
+Sources/computer-history/main.swift
+  h_a0b60935de1168 13-15
+Tests/ComputerHistoryCoreTests/CodeStyleTests.swift
+  h_a0b60935de1168 1,142-148
+Tests/ComputerHistoryCoreTests/DiagnosticLedgerTests.swift
+  h_a0b60935de1168 36
+scripts/bundle-app.py
+  h_a0b60935de1168 4,8,16-46,69-79
+scripts/package-release.sh
+  h_a0b60935de1168 59-60,62
+scripts/publish-release.py
+  h_a0b60935de1168 7,11,47-68,102-107
+scripts/test-build-tools.py
+  h_a0b60935de1168 7,9-10,26,150-197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cdd2c5e6f890b504ace30997d5a6141013c6bc67",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
