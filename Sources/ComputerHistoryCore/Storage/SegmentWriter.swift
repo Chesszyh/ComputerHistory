@@ -42,17 +42,39 @@ public enum SegmentClock {
         DateFormatting.utcSegmentStamp(date)
     }
 
-    /// 从目录名还原 segment 的起始时刻；格式不符时返回 nil。
+    /// 按配置生成 UTC（20 字符）或带偏移本地时间（24 字符）段目录前缀。
+    public static func segmentID(
+        for date: Date,
+        mode: CollectorConfig.SegmentDirectoryTimeZone,
+        timeZone: TimeZone = .current
+    ) -> String {
+        switch mode {
+        case .utc:
+            return DateFormatting.utcSegmentStamp(date)
+        case .local:
+            return DateFormatting.offsetSegmentStamp(date, timeZone: timeZone)
+        }
+    }
+
+    /// 从目录名还原 segment 的起始时刻；同时兼容历史 UTC（20 字符）与带偏移本地时间戳（24 字符）。
     ///
     /// 保留策略据此判断超龄——目录名是采集时写入的权威时间，
     /// 而文件修改时间在复制、恢复、备份后会失真。
     public static func date(fromSegmentID id: String) -> Date? {
         let parts = id.split(separator: "_", omittingEmptySubsequences: false)
-        guard parts.count == 1 || (parts.count == 2 && UUID(uuidString: String(parts[1])) != nil),
-              parts[0].count == 20,
-              let date = DateFormatting.parseUTCSegmentStamp(String(parts[0])),
-              segmentID(for: date) == String(parts[0]) else { return nil }
-        return date
+        guard parts.count == 1 || (parts.count == 2 && UUID(uuidString: String(parts[1])) != nil) else {
+            return nil
+        }
+        let stem = String(parts[0])
+        if stem.count == 20 {
+            guard let date = DateFormatting.parseUTCSegmentStamp(stem),
+                  segmentID(for: date) == stem else { return nil }
+            return date
+        }
+        if stem.count == 24 {
+            return DateFormatting.parseOffsetSegmentStamp(stem)
+        }
+        return nil
     }
 
     /// 把时刻向下对齐到 10 分钟边界。
@@ -100,10 +122,16 @@ public final class SegmentWriter {
         return e
     }
 
-    public init(rootDirectoryURL: URL, start: Date, redactor: SensitiveTextRedactor = .default) throws {
+    public init(
+        rootDirectoryURL: URL,
+        start: Date,
+        redactor: SensitiveTextRedactor = .default,
+        directoryTimeZone: CollectorConfig.SegmentDirectoryTimeZone = .utc,
+        timeZone: TimeZone = .current
+    ) throws {
         self.redactor = redactor
         let aligned = SegmentClock.alignedStart(for: start)
-        let baseID = SegmentClock.segmentID(for: aligned)
+        let baseID = SegmentClock.segmentID(for: aligned, mode: directoryTimeZone, timeZone: timeZone)
         let segments = rootDirectoryURL.appendingPathComponent("segments", isDirectory: true)
         try FileManager.default.createDirectory(at: segments, withIntermediateDirectories: true)
         var id = baseID

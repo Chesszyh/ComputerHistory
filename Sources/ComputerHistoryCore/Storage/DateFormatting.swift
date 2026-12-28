@@ -166,6 +166,37 @@ public enum DateFormatting {
         parse(text, pattern: "yyyy-MM-dd'T'HH-mm-ss'Z'", timeZone: utc, isLenient: false)
     }
 
+    /// 形如 `yyyy-MM-dd'T'HH-mm-ss+0800` 的带偏移本地段目录时间戳（24 字符，夏令时无歧义）。
+    public static func offsetSegmentStamp(_ date: Date, timeZone: TimeZone = .current) -> String {
+        format(date, pattern: "yyyy-MM-dd'T'HH-mm-ssZ", timeZone: timeZone)
+    }
+
+    /// 严格解析 24 字符的带时区偏移段目录时间戳（`YYYY-MM-DDTHH-MM-SS[+-]HHMM`）。
+    public static func parseOffsetSegmentStamp(_ text: String) -> Date? {
+        let bytes = Array(text.utf8)
+        guard bytes.count == 24 else { return nil }
+        let digitPositions = [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18, 20, 21, 22, 23]
+        guard digitPositions.allSatisfy({ bytes[$0] >= 48 && bytes[$0] <= 57 }),
+              bytes[4] == 45, bytes[7] == 45, bytes[10] == 84,
+              bytes[13] == 45, bytes[16] == 45,
+              bytes[19] == 43 || bytes[19] == 45 else {
+            return nil
+        }
+        let offsetHours = Int(bytes[20] - 48) * 10 + Int(bytes[21] - 48)
+        let offsetMinutes = Int(bytes[22] - 48) * 10 + Int(bytes[23] - 48)
+        guard (0...14).contains(offsetHours), (0...59).contains(offsetMinutes) else {
+            return nil
+        }
+        let sign = bytes[19] == 45 ? -1 : 1
+        let offsetSeconds = sign * (offsetHours * 3600 + offsetMinutes * 60)
+        guard let fixedZone = TimeZone(secondsFromGMT: offsetSeconds),
+              let parsed = parse(text, pattern: "yyyy-MM-dd'T'HH-mm-ssZ", timeZone: fixedZone, isLenient: false),
+              offsetSegmentStamp(parsed, timeZone: fixedZone) == text else {
+            return nil
+        }
+        return parsed
+    }
+
     /// 解析带或不带小数秒的 ISO8601 时间戳。
     public static func parseISO8601(_ text: String) -> Date? {
         cache.parseISO8601(text)

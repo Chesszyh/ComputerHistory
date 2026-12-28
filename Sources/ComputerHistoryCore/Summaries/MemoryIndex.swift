@@ -82,20 +82,30 @@ public struct MemoryIndex: Sendable {
         load(from: directory, startedIn: nil)
     }
 
+    /// 从记忆文件名解析段起始时间；兼容 UTC（20 字符）与带偏移本地时间戳（24 字符）。
+    public static func startedAt(fromFileName name: String) -> Date? {
+        guard name.hasSuffix("-memory-summary.md") else { return nil }
+        let stem = String(name.dropLast("-memory-summary.md".count))
+        let parts = stem.split(separator: "-")
+        guard parts.count >= 3 else { return nil }
+        let code = String(parts[parts.count - 2])
+        guard code.count == 4 else { return nil }
+        let segmentID = parts[0..<(parts.count - 2)].joined(separator: "-")
+        return SegmentClock.date(fromSegmentID: segmentID)
+    }
+
     static func load(from directory: URL, startedIn period: Range<Date>?) -> MemoryIndex {
         guard let files = try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil,
             options: [.skipsHiddenFiles]) else {
             return MemoryIndex(entries: [])
         }
-        let filenameRange = period.map {
-            SegmentClock.segmentID(for: $0.lowerBound)...SegmentClock.segmentID(for: $0.upperBound)
-        }
         let entries = files
             .filter {
                 guard $0.pathExtension == "md" else { return false }
-                // 固定宽度的 UTC 前缀字典序与段时间戳顺序一致。
-                return filenameRange?.contains(String($0.lastPathComponent.prefix(20))) ?? true
+                guard let period else { return true }
+                guard let started = startedAt(fromFileName: $0.lastPathComponent) else { return false }
+                return period.contains(started)
             }
             .compactMap { parse(fileURL: $0) }
             .filter { period?.contains($0.startedAt) ?? true }

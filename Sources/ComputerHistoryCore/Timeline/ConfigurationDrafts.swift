@@ -222,6 +222,7 @@ public struct CollectorSettingsDraft: Sendable, Equatable {
     public var windowTextDisabledApplications: [String]
     public var activityWatchEnabled: Bool
     public var archiveCompression: CollectorConfig.ArchiveCompression
+    public var segmentDirectoryTimeZone: CollectorConfig.SegmentDirectoryTimeZone
     public var redaction: SensitiveTextRedactor.Config
     public var maxTotalMB: String
     public var maxAgeDays: String
@@ -246,6 +247,7 @@ public struct CollectorSettingsDraft: Sendable, Equatable {
         windowTextDisabledApplications = config.windowTextDisabledApplications
         activityWatchEnabled = config.activityWatchEnabled
         archiveCompression = config.archiveCompression
+        segmentDirectoryTimeZone = config.segmentDirectoryTimeZone
         redaction = config.redaction
         maxTotalMB = String(Double(config.retention.maxTotalBytes) / 1_048_576)
         maxAgeDays = String(config.retention.maxAgeDays)
@@ -301,6 +303,7 @@ public struct CollectorSettingsDraft: Sendable, Equatable {
             windowTextDisabledApplications: windowTextDisabledApplications,
             activityWatchEnabled: activityWatchEnabled,
             archiveCompression: archiveCompression,
+            segmentDirectoryTimeZone: segmentDirectoryTimeZone,
             redaction: redaction
         )
         do {

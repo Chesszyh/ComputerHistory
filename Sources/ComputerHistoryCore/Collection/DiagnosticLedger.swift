@@ -47,19 +47,27 @@ public enum DiagnosticReceipt: String, Codable, Sendable {
     }
 }
 
-/// 封闭词表脱敏足迹条目（分钟级 UTC 时间戳，避免细粒度行为指纹）。
+/// 封闭词表脱敏足迹条目（分钟级时间戳，默认 UTC，可选带偏移本地时间）。
 public struct DiagnosticEntry: Codable, Sendable, Equatable {
     public var minute: String
     public var waypoint: DiagnosticWaypoint
     public var receipt: DiagnosticReceipt
 
-    public init(at date: Date = Date(), waypoint: DiagnosticWaypoint, receipt: DiagnosticReceipt) {
-        self.minute = Self.minuteStamp(from: date)
+    public init(
+        at date: Date = Date(),
+        waypoint: DiagnosticWaypoint,
+        receipt: DiagnosticReceipt,
+        timeZone: TimeZone? = nil
+    ) {
+        self.minute = Self.minuteStamp(from: date, timeZone: timeZone)
         self.waypoint = waypoint
         self.receipt = receipt
     }
 
-    public static func minuteStamp(from date: Date) -> String {
+    public static func minuteStamp(from date: Date, timeZone: TimeZone? = nil) -> String {
+        if let timeZone, timeZone.secondsFromGMT(for: date) != 0 || timeZone.identifier != "GMT" {
+            return DateFormatting.format(date, pattern: "yyyy-MM-dd'T'HH:mmZZZZZ", timeZone: timeZone)
+        }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
@@ -83,16 +91,18 @@ public enum DiagnosticLedger {
     private final class RootBox: @unchecked Sendable {
         private let lock = NSLock()
         private var url: URL?
+        private var timeZoneMode: CollectorConfig.SegmentDirectoryTimeZone = .utc
 
-        func get() -> URL? {
+        func get() -> (url: URL?, timeZoneMode: CollectorConfig.SegmentDirectoryTimeZone) {
             lock.lock()
             defer { lock.unlock() }
-            return url
+            return (url, timeZoneMode)
         }
 
-        func set(_ newValue: URL?) {
+        func set(_ newValue: URL?, timeZoneMode: CollectorConfig.SegmentDirectoryTimeZone) {
             lock.lock()
             url = newValue
+            self.timeZoneMode = timeZoneMode
             lock.unlock()
         }
     }
@@ -103,8 +113,15 @@ public enum DiagnosticLedger {
     private static let lock = NSLock()
     private static let activeRoot = RootBox()
 
-    public static func configure(root: URL?) {
-        activeRoot.set(root)
+    public static func configure(
+        root: URL?,
+        timeZoneMode: CollectorConfig.SegmentDirectoryTimeZone = .utc
+    ) {
+        activeRoot.set(root, timeZoneMode: timeZoneMode)
+    }
+
+    static var configuredTimeZone: TimeZone? {
+        activeRoot.get().timeZoneMode == .local ? .current : nil
     }
 
     public static func fileURL(root: URL) -> URL {
@@ -117,22 +134,25 @@ public enum DiagnosticLedger {
         root: URL? = nil,
         at date: Date = Date()
     ) {
-        guard let targetRoot = root ?? activeRoot.get() else { return }
-        appendLocked(waypoint: waypoint, receipt: receipt, root: targetRoot, at: date)
+        let state = activeRoot.get()
+        guard let targetRoot = root ?? state.url else { return }
+        let timeZone: TimeZone? = state.timeZoneMode == .local ? .current : nil
+        appendLocked(waypoint: waypoint, receipt: receipt, root: targetRoot, at: date, timeZone: timeZone)
     }
 
     private static func appendLocked(
         waypoint: DiagnosticWaypoint,
         receipt: DiagnosticReceipt,
         root: URL,
-        at date: Date
+        at date: Date,
+        timeZone: TimeZone?
     ) {
         lock.lock()
         defer { lock.unlock() }
         let file = fileURL(root: root)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let entry = DiagnosticEntry(at: date, waypoint: waypoint, receipt: receipt)
+        let entry = DiagnosticEntry(at: date, waypoint: waypoint, receipt: receipt, timeZone: timeZone)
         guard var data = try? encoder.encode(entry) else { return }
         data.append(0x0A)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -214,7 +234,7 @@ public enum DiagnosticReport {
         var lines: [String] = [
             "# ComputerHistory 脱敏诊断摘要",
             "版本：\(AppVersion.diagnosticDescription)",
-            "生成时间：\(DiagnosticEntry.minuteStamp(from: now))",
+            "生成时间：\(DiagnosticEntry.minuteStamp(from: now, timeZone: DiagnosticLedger.configuredTimeZone))",
             "系统：\(osVersion) (\(architecture))",
             "电源与散热：\(resource.summary)",
             "权限：accessibility=\(permissions.accessibility) "

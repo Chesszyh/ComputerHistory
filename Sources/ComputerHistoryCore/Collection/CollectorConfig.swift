@@ -21,6 +21,19 @@ public struct CollectorConfig: Sendable {
         }
     }
 
+    /// 底层段目录与诊断足迹的时间戳时区模式（默认 UTC，可选带偏移本地时间）。
+    public enum SegmentDirectoryTimeZone: String, Codable, Sendable, CaseIterable {
+        case utc = "utc"
+        case local = "local"
+
+        public var label: String {
+            switch self {
+            case .utc: return "UTC（默认，...Z）"
+            case .local: return "本地时间带偏移（...+0800）"
+            }
+        }
+    }
+
     /// 观测策略：决定哪些应用与域名被采集。
     public var policy: ObservationPolicy
 
@@ -36,6 +49,7 @@ public struct CollectorConfig: Sendable {
     public var windowTextDisabledApplications: [String]
     public var activityWatchEnabled: Bool
     public var archiveCompression: ArchiveCompression
+    public var segmentDirectoryTimeZone: SegmentDirectoryTimeZone
     public var redaction: SensitiveTextRedactor.Config
 
     public struct Retention: Sendable {
@@ -85,6 +99,7 @@ public struct CollectorConfig: Sendable {
         windowTextDisabledApplications: [String] = [],
         activityWatchEnabled: Bool = false,
         archiveCompression: ArchiveCompression = .gzip,
+        segmentDirectoryTimeZone: SegmentDirectoryTimeZone = .utc,
         redaction: SensitiveTextRedactor.Config = .init()
     ) {
         self.policy = policy
@@ -95,6 +110,7 @@ public struct CollectorConfig: Sendable {
         self.windowTextDisabledApplications = windowTextDisabledApplications
         self.activityWatchEnabled = activityWatchEnabled
         self.archiveCompression = archiveCompression
+        self.segmentDirectoryTimeZone = segmentDirectoryTimeZone
         self.redaction = redaction
     }
 
@@ -139,6 +155,7 @@ public struct CollectorConfig: Sendable {
             "windowTextDisabledApplications",
             "activityWatchEnabled",
             "archiveCompression",
+            "segmentDirectoryTimeZone",
             "redaction",
         ]
         try ConfigValidation.keys(dict, allowed: allowedRootKeys, path: "config")
@@ -174,6 +191,13 @@ public struct CollectorConfig: Sendable {
                 throw ConfigError.invalidField("archiveCompression", expected: "gzip 或 xz")
             }
             config.archiveCompression = compression
+        }
+        if let rawTZ = dict["segmentDirectoryTimeZone"] {
+            guard let value = rawTZ as? String,
+                  let mode = SegmentDirectoryTimeZone(rawValue: value) else {
+                throw ConfigError.invalidField("segmentDirectoryTimeZone", expected: "utc 或 local")
+            }
+            config.segmentDirectoryTimeZone = mode
         }
         if let r = try ConfigValidation.object(dict, "retention") {
             config.retention = try decodeRetention(from: r)
@@ -278,6 +302,7 @@ public struct CollectorConfig: Sendable {
             "windowTextDisabledApplications": windowTextDisabledApplications,
             "activityWatchEnabled": activityWatchEnabled,
             "archiveCompression": archiveCompression.rawValue,
+            "segmentDirectoryTimeZone": segmentDirectoryTimeZone.rawValue,
             "redaction": [
                 "enabled": redaction.enabled,
                 "customRules": redaction.customRules,

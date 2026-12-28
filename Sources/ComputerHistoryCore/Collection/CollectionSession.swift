@@ -29,6 +29,7 @@ public final class CollectionSession {
         public var windowTextApplications: [String]
         public var windowTextDisabledApplications: [String]
         public var activityWatchEnabled: Bool
+        public var segmentDirectoryTimeZone: CollectorConfig.SegmentDirectoryTimeZone
         public var redaction: SensitiveTextRedactor.Config
 
         public init(
@@ -40,6 +41,7 @@ public final class CollectionSession {
             windowTextApplications: [String] = [],
             windowTextDisabledApplications: [String] = [],
             activityWatchEnabled: Bool = false,
+            segmentDirectoryTimeZone: CollectorConfig.SegmentDirectoryTimeZone = .utc,
             redaction: SensitiveTextRedactor.Config = .init()
         ) {
             self.rootDirectory = rootDirectory
@@ -50,6 +52,7 @@ public final class CollectionSession {
             self.windowTextApplications = windowTextApplications
             self.windowTextDisabledApplications = windowTextDisabledApplications
             self.activityWatchEnabled = activityWatchEnabled
+            self.segmentDirectoryTimeZone = segmentDirectoryTimeZone
             self.redaction = redaction
         }
 
@@ -68,6 +71,7 @@ public final class CollectionSession {
                 windowTextApplications: config.windowTextApplications,
                 windowTextDisabledApplications: config.windowTextDisabledApplications,
                 activityWatchEnabled: config.activityWatchEnabled,
+                segmentDirectoryTimeZone: config.segmentDirectoryTimeZone,
                 redaction: config.redaction
             )
         }
@@ -639,7 +643,8 @@ public final class CollectionSession {
         let nextWriter = try SegmentWriter(
             rootDirectoryURL: config.rootDirectory,
             start: now,
-            redactor: redactor
+            redactor: redactor,
+            directoryTimeZone: config.segmentDirectoryTimeZone
         )
         writer = nextWriter
         currentSegmentID = nextWriter.segmentID

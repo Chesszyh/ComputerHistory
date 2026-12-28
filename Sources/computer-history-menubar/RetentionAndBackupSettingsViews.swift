@@ -73,7 +73,13 @@ struct DataRetentionSettingsCard: View {
                 choices: CollectorConfig.ArchiveCompression.allCases.map { ($0, $0.label) }
             )
             .accessibilityIdentifier("collector-archive-compression")
-            Text("历史 .jsonl、.jsonl.gz 与 .jsonl.xz 均可混合读取；更改仅作用于后续封口归档。")
+            SettingsPicker(
+                "段目录时间戳",
+                selection: $model.collectorDraft.segmentDirectoryTimeZone,
+                choices: CollectorConfig.SegmentDirectoryTimeZone.allCases.map { ($0, $0.label) }
+            )
+            .accessibilityIdentifier("collector-segment-timezone")
+            Text("历史 UTC 与带偏移本地目录、以及 .jsonl/.gz/.xz 均可混合读取；更改仅作用于新建或后续封口段。")
                 .font(DesignTokens.Typography.caption)
                 .foregroundStyle(.secondary)
         }

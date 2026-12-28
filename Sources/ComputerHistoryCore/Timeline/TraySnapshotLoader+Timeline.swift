@@ -199,7 +199,7 @@ extension TraySnapshotLoader {
         }
         let maxEnd = item.sourceMemories.compactMap { name in
             lookup[name].map { away.activityEnd(for: $0) }
-                ?? DateFormatting.parseUTCSegmentStamp(String(name.prefix(20)))
+                ?? MemoryIndex.startedAt(fromFileName: name)
         }.max() ?? item.timestamp
         let sharesPeriod = item.sourceActivities?.contains { name, numbers in
             lookup[name].map { numbers.count < ActivityFragment.count(in: $0) } ?? false

@@ -289,6 +289,7 @@ enum CollectCommand {
                     activityWatchSampler.update(enabled: false) { _ in }
                     session.applyConfiguration(updated)
                     collectorConfig = updated
+                    DiagnosticLedger.configure(root: root, timeZoneMode: updated.segmentDirectoryTimeZone)
                     if !updated.windowTextApplications.isEmpty {
                         NSApplication.shared.setActivationPolicy(.prohibited)
                     }
@@ -343,7 +344,7 @@ enum CollectCommand {
         }
 
         let collectorConfig = loadConfigOrExit(root: root)
-        DiagnosticLedger.configure(root: root)
+        DiagnosticLedger.configure(root: root, timeZoneMode: collectorConfig.segmentDirectoryTimeZone)
         DispatchQueue.global(qos: .utility).async {
             ObservationPolicy.prewarmBrowserBundleIDs()
         }

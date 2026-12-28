@@ -499,23 +499,25 @@ public actor TraySnapshotLoader {
     ) -> (index: MemoryIndex, selectedNarrative: ActivityNarrative, parsed: Int, removed: Bool) {
         let memoriesDir = root.appendingPathComponent("memories")
         let listedFiles = (try? Self.list(memoriesDir, fileExtension: "md", cached: &memoryListing)) ?? []
-        let cutoff = recentSince.map { SegmentClock.segmentID(for: SegmentClock.alignedStart(for: $0)) }
+        let cutoffDate = recentSince.map { SegmentClock.alignedStart(for: $0) }
         var selectedNarrative = narrative
         var files = listedFiles
 
-        if let recentSince, let cutoff {
+        if let recentSince, let cutoffDate {
             // 归属纠错可能把近期条目关联到更早的来源记忆，这些依赖来源仍需加载以确定任务身份。
             let correctedSources = Set(corrections.entries.flatMap { $0.groups.flatMap { $0.map(\.memory) } })
             selectedNarrative.items = narrative.items.filter { item in
                 item.timestamp >= recentSince || item.sourceMemories.contains {
-                    String($0.prefix(20)) >= cutoff || correctedSources.contains($0)
+                    (MemoryIndex.startedAt(fromFileName: $0) ?? .distantFuture) >= cutoffDate
+                        || correctedSources.contains($0)
                 }
             }
             let dependencies = Set(selectedNarrative.items.flatMap(\.sourceMemories))
                 .union(restored.flatMap { $0.memoryFiles.map(\.lastPathComponent) })
                 .union(correctedSources)
             files = listedFiles.filter {
-                dependencies.contains($0.lastPathComponent) || String($0.lastPathComponent.prefix(20)) >= cutoff
+                dependencies.contains($0.lastPathComponent)
+                    || (MemoryIndex.startedAt(fromFileName: $0.lastPathComponent) ?? .distantFuture) >= cutoffDate
             }
         }
 

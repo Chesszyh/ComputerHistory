@@ -64,10 +64,14 @@ def timestamp(value):
 
 
 def segment_time(value):
-    try:
-        return datetime.strptime(value.split("_")[0], "%Y-%m-%dT%H-%M-%SZ").replace(tzinfo=timezone.utc)
-    except ValueError:
-        return None
+    stem = value.split("_")[0]
+    for pattern in ("%Y-%m-%dT%H-%M-%SZ", "%Y-%m-%dT%H-%M-%S%z"):
+        try:
+            parsed = datetime.strptime(stem, pattern)
+            return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
+        except ValueError:
+            continue
+    return None
 
 
 def day(value):
@@ -631,7 +635,10 @@ class History:
         directory = self.root / "segments"
         try:
             with os.scandir(directory) as entries:
-                segments = sorted(Path(e.path) for e in entries if e.is_dir())
+                segments = sorted(
+                    (Path(e.path) for e in entries if e.is_dir()),
+                    key=lambda p: (segment_time(p.name) or datetime.max.replace(tzinfo=timezone.utc), p.name),
+                )
         except FileNotFoundError:
             return
         for segment in segments:
