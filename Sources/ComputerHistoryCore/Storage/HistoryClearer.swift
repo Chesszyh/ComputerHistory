@@ -43,6 +43,7 @@ public struct HistoryClearReport: Sendable, Equatable {
     public var requestsRemoved = 0
     public var reportsRemoved = 0
     public var skippedActiveSegments = 0
+    public var remoteBackupWarning: String? = nil
     public var failures: [String] = []
 
     public init() {}
@@ -113,6 +114,13 @@ public enum HistoryClearer {
             removeIfExists(root.appendingPathComponent(LongTermMemoryStore.extractStateFileName), report: &report)
         }
         _ = try? SearchIndex.sync(root: root, rebuild: true, timeZone: timeZone)
+        let backupSettings = try? BackupSettings.load(root: root)
+        let backupStatus = BackupStatus.load(root: root)
+        if backupSettings?.enabled == true || backupStatus.lastSuccess != nil {
+            let repo = backupSettings?.repository ?? backupStatus.repository ?? "已配置的私有备份仓库"
+            report.remoteBackupWarning = "本地记录已删除，但远端 GitHub 私有备份（\(repo)）中的历史提交与文件不会自动删除。"
+                + "如需在新提交中移除当前文件树里已删的归档，请显式运行：computer-history backup --prune-removed（不改写 Git 历史）。"
+        }
         return report
     }
 
@@ -360,6 +368,7 @@ public enum HistoryClearer {
             return
         }
         guard !affectedDays.isEmpty else { return }
+        var removedWeeklyKeys: [String] = []
         for kind in ReportKind.allCases {
             let dir = root.appendingPathComponent("reports/\(kind.rawValue)")
             guard let files = try? FileManager.default.contentsOfDirectory(
@@ -369,14 +378,26 @@ public enum HistoryClearer {
             for file in files where file.pathExtension == "json" {
                 let key = file.deletingPathExtension().lastPathComponent
                 if kind == .weekly || affectedDays.contains(key) {
-                    if removeItem(file, report: &report) { report.reportsRemoved += 1 }
+                    if removeItem(file, report: &report) {
+                        report.reportsRemoved += 1
+                        if kind == .weekly { removedWeeklyKeys.append(key) }
+                    }
                 }
             }
         }
         for day in affectedDays {
-            for rel in ["exports/activities/\(day).md", "exports/daily/\(day).md", "exports/previews/daily/\(day).md"] {
+            for rel in [
+                "exports/activities/\(day).md",
+                "exports/daily/\(day).md",
+                "exports/weekly/\(day).md",
+                "exports/previews/daily/\(day).md",
+            ] {
                 removeIfExists(root.appendingPathComponent(rel), report: &report)
             }
+        }
+        // 删除周报 JSON 时同步移除对应 exports/weekly/<week>.md。
+        for key in removedWeeklyKeys {
+            removeIfExists(root.appendingPathComponent("exports/weekly/\(key).md"), report: &report)
         }
         removeIfExists(root.appendingPathComponent("narrative-work"), report: &report)
     }

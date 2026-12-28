@@ -16,6 +16,7 @@ public enum AgentSummaryBackend: String, Codable, Sendable, CaseIterable {
 public struct SandboxedAgentSummarizer: Sendable {
     public enum SummarizerError: Error, CustomStringConvertible, Equatable {
         case disabledByNoModel
+        case disabledByLocalOnly
         case sleepDeferred
         case executableNotFound(String)
         case sandboxUnavailable
@@ -28,6 +29,8 @@ public struct SandboxedAgentSummarizer: Sendable {
             switch self {
             case .disabledByNoModel:
                 return "已指定 --no-model，禁止启动 Agent 深度总结。"
+            case .disabledByLocalOnly:
+                return "外发隐私档位为纯本地（local_only），禁止启动 Agent 深度总结。"
             case .sleepDeferred:
                 return "系统处于睡眠或合盖状态，已延后 Agent 总结。"
             case .executableNotFound(let name):
@@ -151,13 +154,26 @@ public struct SandboxedAgentSummarizer: Sendable {
         guard !noModel else { throw SummarizerError.disabledByNoModel }
         guard canGenerate() else { throw SummarizerError.sleepDeferred }
 
-        let executable = try resolveExecutable()
-        let redactionConfig = (try? CollectorConfig.load(rootDirectory: recordingRoot).redaction) ?? .init()
-        let redactor = SensitiveTextRedactor(config: redactionConfig)
-        guard let redactedPromptResult = redactor.redactWithCount(prompt) else {
-            throw SummarizerError.invalidOutput("敏感词脱敏配置无效，已拒绝向 Agent 发送内容。")
+        let privacyLevel = (try? SummarySettings.load(root: recordingRoot).outboundPrivacyLevel) ?? .redactedFull
+        guard privacyLevel != .localOnly else {
+            throw SummarizerError.disabledByLocalOnly
         }
-        let redactedPrompt = redactedPromptResult.text
+        let executable = try resolveExecutable()
+        let rawRedaction = (try? CollectorConfig.load(rootDirectory: recordingRoot).redaction) ?? .init()
+        let redactor = SensitiveTextRedactor(config: .init(
+            enabled: true,
+            customRules: rawRedaction.customRules,
+            strictCardLuhn: rawRedaction.strictCardLuhn
+        ))
+        let redactedPrompt: String
+        if privacyLevel == .unredactedFull {
+            redactedPrompt = prompt
+        } else {
+            guard let redactedPromptResult = redactor.redactWithCount(prompt) else {
+                throw SummarizerError.invalidOutput("敏感词脱敏配置无效，已拒绝向 Agent 发送内容。")
+            }
+            redactedPrompt = redactedPromptResult.text
+        }
 
         var profileURL: URL?
         defer {
@@ -202,10 +218,15 @@ public struct SandboxedAgentSummarizer: Sendable {
         let duration = Date().timeIntervalSince(startedAt)
 
         let extracted = Self.extractTextAndUsage(from: rawOutput, backend: backend)
-        guard let sanitizedResult = redactor.redactWithCount(extracted.text) else {
-            throw SummarizerError.invalidOutput("敏感词脱敏配置无效，已拒绝写入输出。")
+        let sanitized: String
+        if privacyLevel == .unredactedFull {
+            sanitized = extracted.text
+        } else {
+            guard let sanitizedResult = redactor.redactWithCount(extracted.text) else {
+                throw SummarizerError.invalidOutput("敏感词脱敏配置无效，已拒绝写入输出。")
+            }
+            sanitized = sanitizedResult.text
         }
-        let sanitized = sanitizedResult.text
         let validated = try Self.validateMemoryMarkdown(sanitized)
 
         recordRequest(

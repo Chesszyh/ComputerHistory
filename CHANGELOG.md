@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Resolve symlinked executables to their real path in `SandboxedAgentSummarizer` while keeping `$HOME` read/write isolated; document the verified `sandbox-exec` boundary for managed `$HOME`-resident CLIs.
+- Add opt-in retention controls (`requestsMaxAgeDays`, `requestsMaxTotalBytes`, `memoriesMaxAgeDays`, `reportsMaxAgeDays`, `behaviorRollupMaxAgeDays`, defaulting to `0`) with `DataRetentionPruner`, `BehaviorRollup.prune`, `computer-history prune`, hourly supervisor scheduling, current-month and live-request protection with `ModelBudgetIndex` cleanup, and configurable `BackupSettings.Frequency` (`hourly`, `6h`, `daily`, `weekly`, `manual`). Split retention and backup views into `RetentionAndBackupSettingsViews.swift`.
+- Add the explicit high-risk `unredacted_full` outbound privacy level with confirmation alert in the menu bar; enforce `local_only` and outbound redaction across `DeepSeekClient`, `SummaryCommands`, and `SandboxedAgentSummarizer`; warn about remote GitHub backup retention on local clears (also removing `exports/weekly/*.md`), add `backup --prune-removed` (new non-forced commit), and document the FileVault + `0o600` design rationale in `docs/privacy.md`.
 - Add `AppVersion` runtime metadata with `CFBundleShortVersionString`, dot-integer `CFBundleVersion`, and `CUHGitCommit` in `Info.plist`; add CLI `--version`, include version info in `diagnose --redact`, clarify `--schema-version` prints event kinds, drive `MCPServer.serverVersion` from `AppVersion`, and display the app version in the menu bar popover and settings sidebar.
 - Enforce `Info.plist` version metadata and CLI `--version` / `diagnose --redact` checks in `publish-release.py` and `package-release.sh`.
 - Fix `0.8.0` CLI names (`index`, `memory-consolidate`, `local-models`, `--agent-backend`), update repository links to `Chesszyh/ComputerHistory`, and document versioning, release guardrails, and compatibility boundaries.

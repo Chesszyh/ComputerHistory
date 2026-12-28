@@ -112,6 +112,7 @@ extension StatusModel {
         isClearingHistory = true
         clearHistoryMessage = nil
         clearHistoryError = nil
+        clearHistoryRemoteBackupWarning = nil
         let targetRoot = root
         Task { [weak self] in
             let report = await Task.detached(priority: .userInitiated) {
@@ -119,6 +120,7 @@ extension StatusModel {
             }.value
             guard let self, !self.stopped else { return }
             self.isClearingHistory = false
+            self.clearHistoryRemoteBackupWarning = report.remoteBackupWarning
             if report.failures.isEmpty {
                 self.clearHistoryMessage = "已清除\(scope.label)：段 \(report.segmentsRemoved)（裁剪 \(report.segmentsTrimmed)）、"
                     + "记忆 \(report.memoriesRemoved)、叙述 \(report.narrativeItemsRemoved)、"
@@ -129,6 +131,14 @@ extension StatusModel {
             self.refreshAll(forceHistory: true)
             self.refreshRecentTargets()
         }
+    }
+
+    func pruneRemoteBackupArchives() {
+        guard !reportBusy else { return }
+        runReportCommand(
+            ["backup", "--prune-removed"],
+            message: "已在新提交中移除远端当前文件树里已删的归档（未改写 Git 历史）。"
+        )
     }
 
     func refreshRecentTargets() {

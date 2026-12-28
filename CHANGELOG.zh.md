@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- `SandboxedAgentSummarizer` 解析外部 Agent 可执行文件的符号链接真实路径，同时保持 `$HOME` 读写隔离；在 `docs/privacy.md` 记录托管于 `$HOME` 内的外部 CLI 包装器在 `sandbox-exec` 下的实测边界。
+- 新增默认关闭（`0`）的全类别数据保留策略（`requestsMaxAgeDays`、`requestsMaxTotalBytes`、`memoriesMaxAgeDays`、`reportsMaxAgeDays`、`behaviorRollupMaxAgeDays`）、`DataRetentionPruner`、`BehaviorRollup.prune`、`computer-history prune` 与监督进程每小时清理；清理请求台账时始终保护当月与存活中记录并同步剔除 `ModelBudgetIndex` 已删条目。GitHub 备份新增可配置频率（`hourly` / `6h` / `daily` / `weekly` / `manual`），并拆分 `RetentionAndBackupSettingsViews.swift` 保持 `SettingsPane.swift` 精简。
+- 新增高风险第 4 档外发隐私级别 `unredacted_full`（菜单栏切换需二次确认告警），并在 `DeepSeekClient`、`SummaryCommands` 与 `SandboxedAgentSummarizer` 统一强制执行 `local_only` 与外发脱敏；本地级联清除同步移除 `exports/weekly/*.md` 并显式提示远端 GitHub 备份边界，新增 `backup --prune-removed`（以普通新提交移除当前树已删归档、不强推不改写历史），并在 `docs/privacy.md` 记录保留 FileVault + `0o600` 而非应用层加密的取舍。
 - 新增运行时 `AppVersion` 元数据，拆分 `Info.plist` 中的 `CFBundleShortVersionString`、`CFBundleVersion`（点分整数构建号）与 `CUHGitCommit`；新增 CLI `--version`，在 `diagnose --redact` 中输出版本信息，说明 `--schema-version` 打印事件种类清单，`MCPServer.serverVersion` 改由 `AppVersion` 提供，并在运行状态浮层与设置侧边栏显示应用版本。
 - 在 `publish-release.py` 与 `package-release.sh` 中增加 `Info.plist` 版本元数据及 CLI `--version` / `diagnose --redact` 校验。
 - 修正 `0.8.0` 更新日志中的命令与参数名（`index`、`memory-consolidate`、`local-models`、`--agent-backend`），将仓库链接统一为 `Chesszyh/ComputerHistory`，并补充版本约定、发布权限与兼容性契约边界说明。

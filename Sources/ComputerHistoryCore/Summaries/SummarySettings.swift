@@ -15,12 +15,27 @@ public struct SummarySettings: Codable, Sendable, Equatable {
         case localOnly = "local_only"
         case metadataOnly = "metadata_only"
         case redactedFull = "redacted_full"
+        case unredactedFull = "unredacted_full"
 
         public var label: String {
             switch self {
             case .localOnly: return "纯本地（不调模型）"
             case .metadataOnly: return "仅元数据（无正文与输入）"
             case .redactedFull: return "脱敏全文"
+            case .unredactedFull: return "不脱敏全文（高风险）"
+            }
+        }
+
+        public var explanation: String {
+            switch self {
+            case .localOnly:
+                return "完全禁止调用外部模型与沙箱 Agent，仅在本地保留采集记录与事实摘要。"
+            case .metadataOnly:
+                return "剔除界面正文与输入内容，仅发送应用、时段与脱敏窗口标题。"
+            case .redactedFull:
+                return "默认档位：发送前强制执行密钥、令牌与卡号等敏感信息脱敏。"
+            case .unredactedFull:
+                return "高风险：发送前跳过敏感信息脱敏；若本地采集仍开启脱敏，新数据落盘前仍会被脱敏。"
             }
         }
     }

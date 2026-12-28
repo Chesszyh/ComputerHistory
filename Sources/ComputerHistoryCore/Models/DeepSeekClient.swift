@@ -33,11 +33,15 @@ public struct DeepSeekClient: Sendable {
         case budgetExceeded(String)
         case sleepDeferred
         case previouslyRejectedContext(requestID: String)
+        case localOnlyDisabled
+        case redactionFailed(String)
 
         public var description: String {
             switch self {
             case .sleepDeferred: return "系统休眠或合盖，总结等待唤醒后继续。"
             case .previouslyRejectedContext: return "该模型已拒绝相同请求，超出上下文上限。"
+            case .localOnlyDisabled: return "外发隐私档位为纯本地（local_only），已禁止调用外部模型。"
+            case .redactionFailed(let detail): return "敏感信息脱敏失败，已拒绝外发：\(detail)"
             case .missingAPIKey:
                 return "未找到模型密钥。请在菜单栏的模型设置中填写，或设置 DEEPSEEK_API_KEY 环境变量。"
             case .http(let status, let body):
@@ -581,9 +585,38 @@ public struct DeepSeekClient: Sendable {
         let started = Date()
         let startedUptime = ProcessInfo.processInfo.systemUptime
         let pricing = settings?.pricing
+        let privacyLevel: SummarySettings.OutboundPrivacyLevel
+        let redactionConfig: SensitiveTextRedactor.Config
+        if let root {
+            privacyLevel = (try? SummarySettings.load(root: root).outboundPrivacyLevel) ?? .redactedFull
+            if privacyLevel == .localOnly {
+                throw ClientError.localOnlyDisabled
+            }
+            redactionConfig = (try? CollectorConfig.load(rootDirectory: root).redaction) ?? .init()
+        } else {
+            privacyLevel = .redactedFull
+            redactionConfig = .init()
+        }
         if let root { try spendingLimit?.check(root: root, at: started) }
-        let redaction = SensitiveTextRedactor.default.redactWithCount(user)
-        let outgoingUser = redaction?.text ?? user
+        let outgoingUser: String
+        let redactedCount: Int?
+        if privacyLevel == .unredactedFull {
+            outgoingUser = user
+            redactedCount = nil
+        } else {
+            // 外发脱敏不受本地采集 redaction.enabled 开关影响；仅 unredacted_full 显式跳过。
+            let forcedConfig = SensitiveTextRedactor.Config(
+                enabled: true,
+                customRules: redactionConfig.customRules,
+                strictCardLuhn: redactionConfig.strictCardLuhn
+            )
+            let redactor = SensitiveTextRedactor(config: forcedConfig)
+            guard let redaction = redactor.redactWithCount(user) else {
+                throw ClientError.redactionFailed("脱敏规则无法安全执行")
+            }
+            outgoingUser = redaction.text
+            redactedCount = redaction.count > 0 ? redaction.count : nil
+        }
         let request = try makeChatCompletionRequest(
             system: system,
             user: outgoingUser,
@@ -608,9 +641,7 @@ public struct DeepSeekClient: Sendable {
         record.retryOf = retryOf
         record.outputTokenBudget = budget
         record.worker = CollectorProcessIdentity.read(pid: getpid())
-        if let count = redaction?.count, count > 0 {
-            record.redactedCount = count
-        }
+        record.redactedCount = redactedCount
         // 请求前落盘失败就不外发，避免产生无法查询的付费请求。
         if let root { try record.save(root: root) }
 

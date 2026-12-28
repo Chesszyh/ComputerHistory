@@ -4,21 +4,47 @@ import SwiftUI
 /// 外发隐私分级选择与本机 Ollama / LM Studio 探测控件。
 struct OutboundPrivacyControl: View {
     @ObservedObject var model: StatusModel
+    @State private var confirmsUnredacted = false
+
+    private var levelSelection: Binding<SummarySettings.OutboundPrivacyLevel> {
+        Binding(
+            get: { model.outboundPrivacyLevel },
+            set: { next in
+                if next == .unredactedFull && model.outboundPrivacyLevel != .unredactedFull {
+                    confirmsUnredacted = true
+                    return
+                }
+                model.outboundPrivacyLevel = next
+                model.saveOutboundPrivacyLevel()
+            }
+        )
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
-            Picker("外发隐私档位", selection: $model.outboundPrivacyLevel) {
+            Picker("外发隐私档位", selection: levelSelection) {
                 ForEach(SummarySettings.OutboundPrivacyLevel.allCases, id: \.self) { level in
                     Text(level.label).tag(level)
                 }
             }
             .pickerStyle(.menu)
-            .onChange(of: model.outboundPrivacyLevel) { _ in
+            Text(model.outboundPrivacyLevel.explanation)
+                .font(DesignTokens.Typography.caption)
+                .foregroundStyle(model.outboundPrivacyLevel == .unredactedFull ? .red : .secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .alert("确认启用不脱敏全文外发？", isPresented: $confirmsUnredacted) {
+            Button("取消", role: .cancel) {}
+            Button("确认启用", role: .destructive) {
+                model.outboundPrivacyLevel = .unredactedFull
                 model.saveOutboundPrivacyLevel()
             }
-            Text("仅元数据模式会剔除所有界面正文与输入内容；纯本地模式完全不调用模型。")
-                .font(DesignTokens.Typography.caption)
-                .foregroundStyle(.secondary)
+        } message: {
+            Text(
+                "启用后，发送给模型服务与沙箱 Agent 的文本将跳过敏感信息脱敏，"
+                    + "API 密钥、银行卡号或私密聊天内容可能原样外发。"
+                    + "若 config.json 仍开启本地采集脱敏，新采集内容在落盘前仍会被脱敏。"
+            )
         }
     }
 }
@@ -114,6 +140,9 @@ struct PrivacyAndCleanupSettingsView: View {
             DangerClearConfirmationSheet(
                 scope: target.scope,
                 rangeDescription: target.rangeDescription,
+                backupRepository: model.backupRepository.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? nil
+                    : model.backupRepository.trimmingCharacters(in: .whitespacesAndNewlines),
                 onConfirm: {
                     pendingConfirmation = nil
                     model.performClearHistory(scope: target.scope)
@@ -255,6 +284,26 @@ struct PrivacyAndCleanupSettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            if let warning = model.clearHistoryRemoteBackupWarning {
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                    Text(warning)
+                        .font(DesignTokens.Typography.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("同步移除远端备份中的已删文件") {
+                        model.pruneRemoteBackupArchives()
+                    }
+                    .controlSize(.small)
+                    .disabled(model.reportBusy || !model.effectiveBackupEnabled)
+                }
+                .padding(DesignTokens.Spacing.sm)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
+                        .fill(Color.orange.opacity(0.08))
+                )
+            }
+
             HStack {
                 if model.isClearingHistory {
                     ProgressView()
@@ -293,6 +342,7 @@ struct PrivacyAndCleanupSettingsView: View {
 struct DangerClearConfirmationSheet: View {
     let scope: HistoryClearScope
     let rangeDescription: String
+    var backupRepository: String? = nil
     let onConfirm: () -> Void
     let onCancel: () -> Void
 
@@ -329,6 +379,12 @@ struct DangerClearConfirmationSheet: View {
                     .font(DesignTokens.Typography.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let backupRepository {
+                    Text("提示：远端私有备份（\(backupRepository)）的文件与 Git 历史不会被自动删除。")
+                        .font(DesignTokens.Typography.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(DesignTokens.Spacing.md10)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -97,7 +97,13 @@ enum SummaryCommands {
     }
 
     private static func executeReport(cli: CLIArguments, root: URL, kind: ReportKind) throws {
-        let client = cli.has("--no-model") ? nil : try DeepSeekClient.fromEnvironment(rootDirectory: root)
+        let privacyLevel = try SummarySettings.load(root: root).outboundPrivacyLevel
+        let client: DeepSeekClient?
+        if cli.has("--no-model") || privacyLevel == .localOnly {
+            client = nil
+        } else {
+            client = try DeepSeekClient.fromEnvironment(rootDirectory: root)
+        }
         let generator = ReportGenerator(root: root, client: client)
         if let day = cli.value(of: "--day") {
             let period = ReportPeriod(kind: kind, date: try ReportPeriod.parseDay(day))
@@ -453,6 +459,8 @@ enum SummaryCommands {
     private static func resolveOptionalModelClient(cli: CLIArguments, root: URL) -> DeepSeekClient? {
         guard !cli.has("--no-model") else { return nil }
         do {
+            let privacyLevel = try SummarySettings.load(root: root).outboundPrivacyLevel
+            if privacyLevel == .localOnly { return nil }
             return try DeepSeekClient.fromEnvironment(rootDirectory: root)
         } catch DeepSeekClient.ClientError.missingAPIKey {
             if FileManager.default.fileExists(atPath: root.appendingPathComponent("model.json").path) {

@@ -236,7 +236,21 @@ os.execv(os.environ['REPORT_TEST_GIT'],[os.environ['REPORT_TEST_GIT']]+args)
         assert json.loads((root/'backup-status.json').read_text())['commit']!=status['commit']
         first.unlink();run('backup')
         assert 'archive/activities/2020-01-01.md' in subprocess.check_output([realgit,'--git-dir',str(bare),'ls-tree','-r','--name-only','HEAD'],text=True)
+        prev_commit = json.loads((root/'backup-status.json').read_text())['commit']
+        run('backup', '--frequency', 'weekly')
+        assert json.loads((root/'backup.json').read_text())['frequency'] == 'weekly'
+        run('backup', '--frequency', 'manual')
+        assert json.loads((root/'backup.json').read_text())['frequency'] == 'manual'
+        count_manual = trace.read_text(); run('backup', '--automatic'); assert trace.read_text() == count_manual
+        run('backup', '--frequency', 'daily')
+        # --prune-removed 以新提交移除远端当前文件树中已删的归档，同时保留旧提交历史。
+        (root/'exports/activities/2020-01-01.md').unlink()
+        run('backup', '--prune-removed')
+        pruned_commit = json.loads((root/'backup-status.json').read_text())['commit']
+        assert pruned_commit != prev_commit
+        assert 'archive/activities/2020-01-01.md' not in subprocess.check_output([realgit,'--git-dir',str(bare),'ls-tree','-r','--name-only','HEAD'],text=True)
+        assert 'archive/activities/2020-01-01.md' in subprocess.check_output([realgit,'--git-dir',str(bare),'ls-tree','-r','--name-only',prev_commit],text=True)
         run('backup','--disable');count=trace.read_text();run('backup','--automatic');assert trace.read_text()==count
         assert json.loads((root/'backup.json').read_text())['enabled'] is False
-        print('PASS: offline export, API daily/weekly, unchanged-source skip, failure preservation, batch retry, private-only backup, remote SHA, daily skip, disable, and archive retention')
+        print('PASS: offline export, API daily/weekly, unchanged-source skip, failure preservation, batch retry, private-only backup, remote SHA, daily skip, frequency, prune-removed, disable, and archive retention')
     finally:server.shutdown()
