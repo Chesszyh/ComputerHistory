@@ -523,4 +523,50 @@ enum MaintenanceCommands {
         MCPServer(root: cli.outputRoot()).runStdio()
         exit(0)
     }
+
+    static func runBehaviorState(cli: CLIArguments) -> Never {
+        let root = cli.outputRoot()
+        let zone = cli.value(of: "--timezone").flatMap(TimeZone.init(identifier:)) ?? .current
+        let day: String
+        if let rawDay = cli.value(of: "--day") {
+            guard DateFormatting.parse(rawDay, pattern: "yyyy-MM-dd", timeZone: zone, isLenient: false) != nil else {
+                warn("--day 需形如 yyyy-MM-dd。")
+                exit(1)
+            }
+            day = rawDay
+        } else {
+            day = DateFormatting.day(Date(), timeZone: zone)
+        }
+        do {
+            if cli.has("--clear-tag") {
+                try BehaviorTagStore.remove(date: day, root: root)
+            } else if let rawTag = cli.value(of: "--tag"), !rawTag.isEmpty {
+                let preset = BehaviorSelfTag.preset(for: rawTag)
+                let tag = BehaviorSelfTag(
+                    date: day,
+                    tag: rawTag,
+                    note: cli.value(of: "--note"),
+                    suppressDeviationInference: preset?.suppressesDeviation ?? false
+                )
+                try BehaviorTagStore.set(tag, root: root)
+            }
+        } catch {
+            warn("保存用户标记失败：\(error)")
+            exit(1)
+        }
+        let options = BehaviorBaselineOptions(
+            lookbackDays: cli.value(of: "--lookback").flatMap(Int.init) ?? 90,
+            minDays: cli.value(of: "--min-days").flatMap(Int.init) ?? 7
+        )
+        let report = BehaviorStateEngine(root: root, timeZone: zone, options: options).evaluate(day: day)
+        if (cli.value(of: "--format") ?? "text") == "json" {
+            if let data = try? EventStreamJSON.makeEncoder().encode(report) {
+                FileHandle.standardOutput.write(data)
+                FileHandle.standardOutput.write(Data("\n".utf8))
+            }
+        } else {
+            FileHandle.standardOutput.write(Data(report.renderText().utf8))
+        }
+        exit(0)
+    }
 }

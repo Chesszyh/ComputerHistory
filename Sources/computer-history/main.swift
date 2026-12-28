@@ -41,6 +41,9 @@ do {
 if cli.firstCommand == "behavior-rollup" {
     MaintenanceCommands.runBehaviorRollup(cli: cli)
 }
+if cli.firstCommand == "behavior-state" {
+    MaintenanceCommands.runBehaviorState(cli: cli)
+}
 if cli.firstCommand == "index" {
     MaintenanceCommands.runIndex(cli: cli)
 }

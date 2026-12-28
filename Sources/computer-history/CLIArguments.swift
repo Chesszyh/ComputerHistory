@@ -36,7 +36,11 @@ struct CLIArguments {
             "--delete",
             "--scope",
             "--duration",
-            "--agent-backend":
+            "--agent-backend",
+            "--tag",
+            "--note",
+            "--lookback",
+            "--min-days":
             return true
         default:
             return false
@@ -146,6 +150,9 @@ func printUsage() {
       computer-history segments             列出可生成记忆的段
       computer-history behavior-rollup [--out <目录>]
                                             在本地追加已封口段和离开时段的行为统计
+      computer-history behavior-state [--day yyyy-MM-dd] [--timezone IANA] [--lookback N] [--min-days N]
+                                      [--tag <tag>] [--note <说明>] [--clear-tag] [--format text|json] [--out <目录>]
+                                            计算个人基线与可观测行为状态信号（不含心理诊断）
       computer-history index [--rebuild] [--out <目录>]
                                             同步或重建本地 SQLite FTS5 检索索引
       computer-history search [--query <词>] [--from yyyy-MM-dd] [--to yyyy-MM-dd]

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- 产品化行为状态引擎 MVP（`BehaviorStateModels.swift`、`BehaviorRollupReplay.swift`、`BehaviorStateEngine.swift`、`BehaviorOutcomeSignals.swift`）及 `computer-history behavior-state` 命令：直接从 `behavior-rollup.jsonl` 重建逐日行为指标（含跨时区重分桶、跨午夜省略门控及 `sha256` 与旧 `blake2b` 算法隔离），按工作日／周末分桶计算 `Median`/`MAD` 稳健基线与诚实冷启动，仅输出可观测行为节律信号（绝不输出心理诊断或弹窗问卷），支持可选主动标记 `behavior-tags.json` 与离线终端结果证据分类。
 - 新增可复现的纯合成总结质量评测脚本 `scripts/benchmark-summary-quality.py`（默认离线模拟服务、可选 `--live-url`），量化对比无模型事实摘要／精简／完整取材、单次与分批日报（`Map -> Reduce`）以及模拟云端与本机小模型的事实召回、虚构完成、注入防御、Token 与耗时。
 - 统一历史查询一致性：`SearchIndex`（schema v3 + `overlay_stamp`）、`computer-history search`、MCP `history_search` 与 `skills/computerhistory-recall/scripts/query_history.py` 默认应用菜单栏手动编辑、离开备注（`kind=away`、`evidence=user_away_note`）、任务改名、置顶、归属纠错与删除状态，并支持 `--raw` / `include_raw: true` 跳过覆盖层查回原始缓存。将 QQ 取材与 ChatGPT 按钮过滤特判抽至 `ActivityEvidenceAppAdapters.swift`，并移除未使用的 `showsRuntimeDetails`、`showsSettings`、`PanelIconButtonStyle`、`InlineLinkButtonStyle` 与 `DesignTokens.Spacing.xl`。
 - 支持为“离开电脑”时段卡片填写自定义备注（`away:<epoch>`，保存在 `timeline-edits.json`，提供吃饭／开会／午休／外出／休息快捷标签、可选补充说明、复制与恢复默认，不改动原始 `away.json` 与事件记录）；将 `HistoryScrollObserver` 拆至 `TimelineScrollObserver.swift` 以控制 `TimelineViews.swift` 行数。
