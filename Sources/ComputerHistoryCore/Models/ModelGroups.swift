@@ -29,6 +29,10 @@ public struct ModelTaskTemplate: Codable, Sendable, Identifiable, Equatable {
     public var tasks: [String: ModelTaskConfiguration]
     public var dailyBudget: Double?
     public var monthlyBudget: Double?
+    public var dailyTokenLimit: Int?
+    public var dailyRequestLimit: Int?
+    public var budgetSoftWarningRatio: Double?
+    public var budgetThrottleMode: BudgetThrottleMode?
 
     public init(
         id: String = UUID().uuidString,
@@ -37,7 +41,11 @@ public struct ModelTaskTemplate: Codable, Sendable, Identifiable, Equatable {
         fallbackGroupID: String? = nil,
         tasks: [String: ModelTaskConfiguration] = [:],
         dailyBudget: Double? = nil,
-        monthlyBudget: Double? = nil
+        monthlyBudget: Double? = nil,
+        dailyTokenLimit: Int? = nil,
+        dailyRequestLimit: Int? = nil,
+        budgetSoftWarningRatio: Double? = nil,
+        budgetThrottleMode: BudgetThrottleMode? = nil
     ) {
         self.id = id
         self.name = name
@@ -46,6 +54,10 @@ public struct ModelTaskTemplate: Codable, Sendable, Identifiable, Equatable {
         self.tasks = tasks
         self.dailyBudget = dailyBudget
         self.monthlyBudget = monthlyBudget
+        self.dailyTokenLimit = dailyTokenLimit
+        self.dailyRequestLimit = dailyRequestLimit
+        self.budgetSoftWarningRatio = budgetSoftWarningRatio
+        self.budgetThrottleMode = budgetThrottleMode
     }
 
     public mutating func fillTaskModels() {
@@ -104,6 +116,7 @@ public struct ModelGroup: Codable, Sendable, Identifiable {
     public var requestStyle: ChatRequestStyle?
     public var timeoutSeconds: Double?
     public var outputTokenBudget: Int?
+    public var contextWindowTokens: Int?
     public var fullInput: Bool?
 
     public init(
@@ -126,6 +139,7 @@ public struct ModelGroup: Codable, Sendable, Identifiable {
         requestStyle = settings.requestStyle
         timeoutSeconds = settings.timeoutSeconds
         outputTokenBudget = settings.outputTokenBudget
+        contextWindowTokens = settings.contextWindowTokens
         fullInput = settings.fullInput
     }
 
@@ -151,6 +165,7 @@ public struct ModelGroup: Codable, Sendable, Identifiable {
             timeoutSeconds: timeoutSeconds,
             allowInsecureHTTP: endpoint.allowInsecureHTTP == true,
             outputTokenBudget: outputTokenBudget,
+            contextWindowTokens: contextWindowTokens,
             fullInput: fullInput == true
         )
         value.credentialGroupID = endpoint.id
@@ -166,6 +181,10 @@ public struct ModelGroups: Codable, Sendable {
     public var fallbackGroupID: String?
     public var dailyBudget: Double?
     public var monthlyBudget: Double?
+    public var dailyTokenLimit: Int?
+    public var dailyRequestLimit: Int?
+    public var budgetSoftWarningRatio: Double?
+    public var budgetThrottleMode: BudgetThrottleMode?
     public var tasks: [String: ModelTaskConfiguration]?
     public var templates: [ModelTaskTemplate]?
     public var activeTemplateID: String?
@@ -185,6 +204,10 @@ public struct ModelGroups: Codable, Sendable {
         fallbackGroupID: String? = nil,
         dailyBudget: Double? = nil,
         monthlyBudget: Double? = nil,
+        dailyTokenLimit: Int? = nil,
+        dailyRequestLimit: Int? = nil,
+        budgetSoftWarningRatio: Double? = nil,
+        budgetThrottleMode: BudgetThrottleMode? = nil,
         tasks: [String: ModelTaskConfiguration]? = nil,
         endpoints: [ModelEndpoint]? = nil,
         templates: [ModelTaskTemplate]? = nil,
@@ -196,6 +219,10 @@ public struct ModelGroups: Codable, Sendable {
         self.fallbackGroupID = fallbackGroupID
         self.dailyBudget = dailyBudget
         self.monthlyBudget = monthlyBudget
+        self.dailyTokenLimit = dailyTokenLimit
+        self.dailyRequestLimit = dailyRequestLimit
+        self.budgetSoftWarningRatio = budgetSoftWarningRatio
+        self.budgetThrottleMode = budgetThrottleMode
         self.tasks = tasks
         self.endpoints = endpoints
         self.templates = templates
@@ -242,6 +269,7 @@ public struct ModelGroups: Codable, Sendable {
                 timeoutSeconds: fallback.timeoutSeconds ?? ModelSettings.defaultTimeoutSeconds,
                 allowInsecureHTTP: fallback.allowInsecureHTTP == true,
                 outputTokenBudget: fallback.outputTokenBudget,
+                contextWindowTokens: fallback.contextWindowTokens,
                 fullInput: fallback.fullInput == true
             )
             groups.append(ModelGroup(id: "legacy-fallback", name: "原备用模型", settings: fallbackSettings))
@@ -251,7 +279,11 @@ public struct ModelGroups: Codable, Sendable {
             primaryGroupID: groups[0].id,
             fallbackGroupID: groups.count > 1 ? groups[1].id : nil,
             dailyBudget: old.dailyBudget,
-            monthlyBudget: old.monthlyBudget
+            monthlyBudget: old.monthlyBudget,
+            dailyTokenLimit: old.dailyTokenLimit,
+            dailyRequestLimit: old.dailyRequestLimit,
+            budgetSoftWarningRatio: old.budgetSoftWarningRatio,
+            budgetThrottleMode: old.budgetThrottleMode
         )
     }
 
@@ -367,6 +399,10 @@ public struct ModelGroups: Codable, Sendable {
         if let budget = options?.outputTokenBudget { value.outputTokenBudget = budget }
         value.dailyBudget = dailyBudget
         value.monthlyBudget = monthlyBudget
+        value.dailyTokenLimit = dailyTokenLimit
+        value.dailyRequestLimit = dailyRequestLimit
+        value.budgetSoftWarningRatio = budgetSoftWarningRatio
+        value.budgetThrottleMode = budgetThrottleMode
         if let fallbackGroupID {
             guard allowsMatchingFallback || fallbackGroupID != primaryGroupID,
                   let group = groups.first(where: { $0.id == fallbackGroupID }) else {
@@ -383,6 +419,7 @@ public struct ModelGroups: Codable, Sendable {
                 timeoutSeconds: group.timeoutSeconds,
                 allowInsecureHTTP: endpoint.allowInsecureHTTP == true,
                 outputTokenBudget: group.outputTokenBudget,
+                contextWindowTokens: group.contextWindowTokens,
                 fullInput: group.fullInput == true
             )
             fallback.credentialGroupID = endpoint.id
@@ -400,6 +437,10 @@ public struct ModelGroups: Codable, Sendable {
         value.tasks = template.tasks.isEmpty ? nil : template.tasks
         value.dailyBudget = template.dailyBudget
         value.monthlyBudget = template.monthlyBudget
+        value.dailyTokenLimit = template.dailyTokenLimit
+        value.dailyRequestLimit = template.dailyRequestLimit
+        value.budgetSoftWarningRatio = template.budgetSoftWarningRatio
+        value.budgetThrottleMode = template.budgetThrottleMode
         return value
     }
 

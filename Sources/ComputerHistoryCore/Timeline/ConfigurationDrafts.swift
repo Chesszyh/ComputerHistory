@@ -88,11 +88,13 @@ public struct ModelSettingsDraft: Sendable, Equatable {
     public var requestStyle: ChatRequestStyle
     public var timeoutSeconds: String
     public var outputTokenBudget: String
+    public var contextWindowTokens: String
     public var fullInput: Bool
     public var fallbackRequiresAPIKey: Bool
     public var fallbackRequestStyle: ChatRequestStyle
     public var fallbackTimeoutSeconds: String
     public var fallbackOutputTokenBudget: String
+    public var fallbackContextWindowTokens: String
     public var fallbackFullInput: Bool
     public var hasFallback: Bool
     public var fallbackURL: String
@@ -121,11 +123,13 @@ public struct ModelSettingsDraft: Sendable, Equatable {
         requestStyle = settings?.requestStyle ?? .standard
         timeoutSeconds = String(settings?.timeoutSeconds ?? ModelSettings.defaultTimeoutSeconds)
         outputTokenBudget = String(settings?.outputTokenBudget ?? ModelSettings.defaultOutputTokenBudget)
+        contextWindowTokens = settings?.contextWindowTokens.map(String.init) ?? ""
         fullInput = settings?.fullInput == true
         fallbackRequiresAPIKey = settings?.fallback?.requiresAPIKey != false
         fallbackRequestStyle = settings?.fallback?.requestStyle ?? .standard
         fallbackTimeoutSeconds = String(settings?.fallback?.timeoutSeconds ?? ModelSettings.defaultTimeoutSeconds)
         fallbackOutputTokenBudget = String(settings?.fallback?.outputTokenBudget ?? ModelSettings.defaultOutputTokenBudget)
+        fallbackContextWindowTokens = settings?.fallback?.contextWindowTokens.map(String.init) ?? ""
         fallbackFullInput = settings?.fallback?.fullInput == true
         hasFallback = settings?.fallback != nil
         fallbackURL = settings?.fallback?.baseURL.absoluteString ?? DeepSeekClient.defaultBaseURL.absoluteString
@@ -134,13 +138,17 @@ public struct ModelSettingsDraft: Sendable, Equatable {
         fallbackPricing = PricingDraft(settings?.fallback?.pricing)
     }
 
-    private func outputBudget(_ text: String) throws -> Int? {
+    private func optionalPositiveTokens(_ text: String, label: String) throws -> Int? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return nil }
         guard let value = Int(trimmed), value > 0 else {
-            throw ConfigurationInputError.invalid("输出额度应为正整数 token。")
+            throw ConfigurationInputError.invalid("\(label)应为正整数 token。")
         }
         return value
+    }
+
+    private func outputBudget(_ text: String) throws -> Int? {
+        try optionalPositiveTokens(text, label: "输出额度")
     }
 
     private func requestTimeout(_ text: String) throws -> Double {
@@ -171,6 +179,7 @@ public struct ModelSettingsDraft: Sendable, Equatable {
                 timeoutSeconds: requestTimeout(fallbackTimeoutSeconds),
                 allowInsecureHTTP: fallbackAllowInsecureHTTP,
                 outputTokenBudget: outputBudget(fallbackOutputTokenBudget),
+                contextWindowTokens: optionalPositiveTokens(fallbackContextWindowTokens, label: "备用上下文窗口"),
                 fullInput: fallbackFullInput
             )
         }
@@ -192,6 +201,7 @@ public struct ModelSettingsDraft: Sendable, Equatable {
             timeoutSeconds: requestTimeout(timeoutSeconds),
             allowInsecureHTTP: allowInsecureHTTP,
             outputTokenBudget: outputBudget(outputTokenBudget),
+            contextWindowTokens: optionalPositiveTokens(contextWindowTokens, label: "上下文窗口"),
             fullInput: fullInput
         )
         try result.validate()

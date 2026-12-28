@@ -19,6 +19,8 @@ public struct ModelRequest: Codable, Sendable, Equatable, Identifiable {
     public var usage: DeepSeekClient.Usage?
     public var pricing: ModelPricing?
     public var estimatedCost: Double?
+    public var costSource: String? = nil
+    public var costCurrency: String? = nil
     public var comparisonOf: String? = nil
     public var fallbackOf: String? = nil
     public var retryOf: String? = nil
@@ -104,8 +106,11 @@ public struct ModelRequest: Codable, Sendable, Equatable, Identifiable {
     }
 
     public var costLabel: String {
-        guard let cost = estimatedCost, let pricing else { return "费用未知" }
-        return "\(pricing.currency) " + String(format: "%.4f", cost)
+        guard let cost = estimatedCost else { return "费用未知" }
+        let currency = costCurrency ?? pricing?.currency ?? ""
+        let prefix = currency.isEmpty ? "" : "\(currency) "
+        let suffix = costSource == "reported" ? " 实报" : ""
+        return prefix + String(format: "%.4f", cost) + suffix
     }
 }
 
@@ -131,6 +136,8 @@ public actor ModelRequestLoader {
         var usage: DeepSeekClient.Usage?
         var pricing: ModelPricing?
         var estimatedCost: Double?
+        var costSource: String?
+        var costCurrency: String?
         var comparisonOf: String?
         var fallbackOf: String?
         var retryOf: String?
@@ -157,6 +164,8 @@ public actor ModelRequestLoader {
                 usage: usage,
                 pricing: pricing,
                 estimatedCost: estimatedCost,
+                costSource: costSource,
+                costCurrency: costCurrency,
                 comparisonOf: comparisonOf,
                 fallbackOf: fallbackOf,
                 retryOf: retryOf,

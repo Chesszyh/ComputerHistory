@@ -28,10 +28,26 @@ public struct ModelPricing: Codable, Sendable, Equatable {
     }
 }
 
+/// 预算或限额触顶时的分级限流策略。
+public enum BudgetThrottleMode: String, Codable, CaseIterable, Sendable, Equatable {
+    case hardStop = "hard_stop"
+    case preserveReports = "preserve_reports"
+    case fallbackModel = "fallback_model"
+
+    public var label: String {
+        switch self {
+        case .hardStop: return "达上限后全部停止"
+        case .preserveReports: return "达上限后保留日报与周报"
+        case .fallbackModel: return "达上限后自动切换备用模型"
+        }
+    }
+}
+
 /// 已解析的单次任务主备模型调用配置。
 public struct ModelSettings: Codable, Sendable {
     public static let defaultOutputTokenBudget = 32768
     public static let defaultTimeoutSeconds: Double = 300
+    public static let defaultSoftWarningRatio: Double = 0.8
 
     public var credentialGroupID: String?
     public var allowInsecureHTTP: Bool?
@@ -42,10 +58,15 @@ public struct ModelSettings: Codable, Sendable {
     public var pricing: ModelPricing?
     public var dailyBudget: Double?
     public var monthlyBudget: Double?
+    public var dailyTokenLimit: Int?
+    public var dailyRequestLimit: Int?
+    public var budgetSoftWarningRatio: Double?
+    public var budgetThrottleMode: BudgetThrottleMode?
     public var fallback: FallbackModelSettings?
     public var requestStyle: ChatRequestStyle?
     public var timeoutSeconds: Double?
     public var outputTokenBudget: Int?
+    public var contextWindowTokens: Int?
     public var fullInput: Bool?
 
     public init(
@@ -56,14 +77,20 @@ public struct ModelSettings: Codable, Sendable {
         pricing: ModelPricing? = nil,
         dailyBudget: Double? = nil,
         monthlyBudget: Double? = nil,
+        dailyTokenLimit: Int? = nil,
+        dailyRequestLimit: Int? = nil,
+        budgetSoftWarningRatio: Double? = nil,
+        budgetThrottleMode: BudgetThrottleMode? = nil,
         fallback: FallbackModelSettings? = nil,
         requestStyle: ChatRequestStyle? = nil,
         timeoutSeconds: Double? = nil,
         allowInsecureHTTP: Bool = false,
         outputTokenBudget: Int? = nil,
+        contextWindowTokens: Int? = nil,
         fullInput: Bool = false
     ) {
         self.outputTokenBudget = outputTokenBudget
+        self.contextWindowTokens = contextWindowTokens
         self.fullInput = fullInput
         self.allowInsecureHTTP = allowInsecureHTTP
         self.baseURL = baseURL
@@ -73,6 +100,10 @@ public struct ModelSettings: Codable, Sendable {
         self.pricing = pricing
         self.dailyBudget = dailyBudget
         self.monthlyBudget = monthlyBudget
+        self.dailyTokenLimit = dailyTokenLimit
+        self.dailyRequestLimit = dailyRequestLimit
+        self.budgetSoftWarningRatio = budgetSoftWarningRatio
+        self.budgetThrottleMode = budgetThrottleMode
         self.fallback = fallback
         self.requestStyle = requestStyle
         self.timeoutSeconds = timeoutSeconds
@@ -131,6 +162,20 @@ public struct ModelSettings: Codable, Sendable {
                 throw SettingsError.invalid("输出额度应为正整数 token。")
             }
         }
+        for window in [contextWindowTokens, fallback?.contextWindowTokens].compactMap({ $0 }) {
+            guard window > 0 else {
+                throw SettingsError.invalid("上下文窗口应为正整数 token。")
+            }
+        }
+        if let dailyTokenLimit, dailyTokenLimit <= 0 {
+            throw SettingsError.invalid("每日 Token 上限应为正整数。")
+        }
+        if let dailyRequestLimit, dailyRequestLimit <= 0 {
+            throw SettingsError.invalid("每日请求次数上限应为正整数。")
+        }
+        if let ratio = budgetSoftWarningRatio, !(ratio.isFinite && ratio > 0 && ratio <= 1) {
+            throw SettingsError.invalid("预算软提醒比例应在 0 到 1 之间。")
+        }
         if dailyBudget != nil || monthlyBudget != nil {
             guard let pricing else {
                 throw SettingsError.invalid("设置预算前，请为主模型组填写单价。")
@@ -186,6 +231,7 @@ public struct FallbackModelSettings: Codable, Sendable {
     public var requestStyle: ChatRequestStyle?
     public var timeoutSeconds: Double?
     public var outputTokenBudget: Int?
+    public var contextWindowTokens: Int?
     public var fullInput: Bool?
 
     public init(
@@ -198,9 +244,11 @@ public struct FallbackModelSettings: Codable, Sendable {
         timeoutSeconds: Double? = nil,
         allowInsecureHTTP: Bool = false,
         outputTokenBudget: Int? = nil,
+        contextWindowTokens: Int? = nil,
         fullInput: Bool = false
     ) {
         self.outputTokenBudget = outputTokenBudget
+        self.contextWindowTokens = contextWindowTokens
         self.fullInput = fullInput
         self.allowInsecureHTTP = allowInsecureHTTP
         self.baseURL = baseURL

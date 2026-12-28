@@ -116,6 +116,7 @@ public struct ActivityReport: Codable, Sendable {
     public var material: String
     public var body: String
     public var contextLimitedSegments: Int? = nil
+    public var generationStats: ReportGenerationStats? = nil
 
     public var markdown: String {
         let coverage = contextLimitedSegments.map { "有 \($0) 个十分钟段因模型上下文超限未纳入。\n\n" } ?? ""
@@ -251,7 +252,7 @@ public enum ActivityExport {
 // MARK: - 报告生成器
 
 /// 按需补齐依赖记忆与日报，并调用模型（或材料直出）生成日报与周报。
-public struct ReportGenerator {
+public struct ReportGenerator: Sendable {
     /// 普通单日材料保持单次请求，超长材料按此字符上限分批并归并。
     static let materialBatchLimit = 60_000
 
@@ -335,17 +336,22 @@ public struct ReportGenerator {
         let stage: SummarySettings.Stage = period.kind == .daily ? .daily : .weekly
         let prompt = client == nil ? period.kind.prompt : try SummarySettings.load(root: root)[stage]
         let body: String
+        let generationStats: ReportGenerationStats?
         if let client {
+            let collector = ReportStatsCollector()
             body = try generateModelBody(
                 client: client,
                 prompt: prompt,
                 material: material,
                 period: period,
                 preview: preview,
-                overwrite: overwrite
+                overwrite: overwrite,
+                stats: collector
             )
+            generationStats = collector.snapshot()
         } else {
             body = material
+            generationStats = nil
         }
 
         let report = ActivityReport(
@@ -358,7 +364,8 @@ public struct ReportGenerator {
             usedModel: client != nil,
             material: material,
             body: body,
-            contextLimitedSegments: coverage
+            contextLimitedSegments: coverage,
+            generationStats: generationStats
         )
         let file = ActivityReport.url(root: root, period: period)
         try FileManager.default.createDirectory(
@@ -448,59 +455,147 @@ public struct ReportGenerator {
         material: String,
         period: ReportPeriod,
         preview: Bool,
-        overwrite: Bool
+        overwrite: Bool,
+        stats: ReportStatsCollector
     ) throws -> String {
-        let chunks = Self.chunks(material, limit: Self.materialBatchLimit)
-        var parts: [String] = []
+        let task = period.kind.rawValue
+        let identity = client.requestIdentity(task: task)
         let statusLine = preview ? "当前时段尚未结束，只总结截至当前的材料。" : "时段已结束。"
+        let limit = ReportBatching.characterLimit(for: client, task: task, defaultLimit: Self.materialBatchLimit)
+        let chunks = ReportBatching.naturalChunks(material, kind: period.kind, limit: limit)
+        stats.setBatchCount(chunks.count)
 
-        for (offset, chunk) in chunks.enumerated() {
-            let header = "报告：\(period.title) · 材料批次 \(offset + 1)/\(chunks.count)\n\(statusLine)\n\n"
-            let input = header + chunk
-            let cacheURL = root.appendingPathComponent("reports/work/\(period.id)-\(offset).json")
-            let key = prompt + "\n" + input
-            if !overwrite, let cachedOutput = Self.loadCachedPart(at: cacheURL, expectedKey: key) {
-                parts.append(cachedOutput)
-                continue
-            }
-            let output = try complete(client, prompt: prompt, input: input, period: period)
-            try FileManager.default.createDirectory(
-                at: cacheURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true
+        if chunks.count == 1 {
+            let input = "报告：\(period.title) · 材料批次 1/1\n\(statusLine)\n\n" + chunks[0]
+            return try completeWithReactiveSplit(
+                client,
+                prompt: prompt,
+                body: chunks[0],
+                formattedInput: input,
+                period: period,
+                depth: 0,
+                stats: stats
             )
-            let encoded = try EventStreamJSON.makeEncoder(preservingSubseconds: true)
-                .encode(ReportPart(input: key, output: output))
-            try encoded.write(to: cacheURL, options: .atomic)
-            parts.append(output)
         }
 
-        // 递归归并过长的分批中间摘要，不丢弃任何来源批次。
+        let mapParts = try ReportBatching.mapConcurrent(count: chunks.count, maxConcurrency: 2) { index in
+            let chunk = chunks[index]
+            let key = ReportBatching.cacheKey(stage: "map", identity: identity, prompt: prompt, content: chunk)
+            let cacheURL = ReportBatching.cacheURL(root: root, stage: "map", key: key)
+            if !overwrite, let cached = ReportBatching.loadCached(at: cacheURL, expectedKey: key) {
+                stats.recordCacheHit()
+                return cached
+            }
+            let input = "请归纳以下\(period.kind.label)材料片段（保留具体动作、产出、待办与时间定位）：\n\n" + chunk
+            let output = try completeWithReactiveSplit(
+                client,
+                prompt: prompt,
+                body: chunk,
+                formattedInput: input,
+                period: period,
+                depth: 0,
+                stats: stats
+            )
+            try ReportBatching.saveCached(output, key: key, at: cacheURL)
+            return output
+        }
+
+        return try reduceModelParts(
+            mapParts,
+            client: client,
+            identity: identity,
+            prompt: prompt,
+            period: period,
+            statusLine: statusLine,
+            limit: limit,
+            overwrite: overwrite,
+            stats: stats
+        )
+    }
+
+    private func reduceModelParts(
+        _ initialParts: [String],
+        client: DeepSeekClient,
+        identity: String,
+        prompt: String,
+        period: ReportPeriod,
+        statusLine: String,
+        limit: Int,
+        overwrite: Bool,
+        stats: ReportStatsCollector
+    ) throws -> String {
+        var parts = initialParts
         var reductions = 0
         while parts.count > 1 {
             reductions += 1
             guard reductions <= 5 else {
                 throw ReportError.invalid("分批摘要过长，请缩短报告提示词后重试。")
             }
+            stats.recordReductionRound()
             let combined = parts.joined(separator: "\n\n")
-            let nextChunks = Self.chunks(combined, limit: max(Self.materialBatchLimit, combined.count / 2 + 1))
+            let nextChunks = ReportBatching.naturalChunks(
+                combined,
+                kind: period.kind,
+                limit: max(limit, combined.count / 2 + 1)
+            )
             parts = try nextChunks.map { chunk in
-                let mergeInput = "合并以下分批摘要为\(period.title)，去重并保留具体产出：\n\n" + chunk
-                return try complete(client, prompt: prompt, input: mergeInput, period: period)
+                let mergeInput = "合并以下分批摘要为\(period.title)（\(statusLine)），去重并保留具体产出：\n\n" + chunk
+                let key = ReportBatching.cacheKey(
+                    stage: "reduce",
+                    identity: identity,
+                    prompt: prompt,
+                    content: mergeInput
+                )
+                let cacheURL = ReportBatching.cacheURL(root: root, stage: "reduce", key: key)
+                if !overwrite, let cached = ReportBatching.loadCached(at: cacheURL, expectedKey: key) {
+                    stats.recordCacheHit()
+                    return cached
+                }
+                let output = try completeWithReactiveSplit(
+                    client,
+                    prompt: prompt,
+                    body: chunk,
+                    formattedInput: mergeInput,
+                    period: period,
+                    depth: 0,
+                    stats: stats
+                )
+                try ReportBatching.saveCached(output, key: key, at: cacheURL)
+                return output
             }
         }
         return parts[0]
     }
 
-    private static func loadCachedPart(at cacheURL: URL, expectedKey: String) -> String? {
-        guard FileManager.default.fileExists(atPath: cacheURL.path) else { return nil }
-        // 分片工作文件属于可重建缓存；若文件损坏或输入已变更，回退重新请求模型并覆盖。
-        let decoder = EventStreamJSON.makeDecoder(acceptingLegacyNumericDates: true)
-        guard let data = try? Data(contentsOf: cacheURL),
-              let cached = try? decoder.decode(ReportPart.self, from: data),
-              cached.input == expectedKey else {
-            return nil
+    private func completeWithReactiveSplit(
+        _ client: DeepSeekClient,
+        prompt: String,
+        body: String,
+        formattedInput: String,
+        period: ReportPeriod,
+        depth: Int,
+        stats: ReportStatsCollector
+    ) throws -> String {
+        do {
+            return try complete(client, prompt: prompt, input: formattedInput, period: period, stats: stats)
+        } catch where depth < 6 && MemoryBatchSummary.rejectedForContext(error) && body.utf8.count > 1_024 {
+            guard let (left, right) = ReportBatching.splitInHalf(body, kind: period.kind) else {
+                throw error
+            }
+            let leftInput = "请归纳以下\(period.kind.label)材料片段（前段，保留具体动作、产出与时间定位）：\n\n" + left
+            let rightInput = "请归纳以下\(period.kind.label)材料片段（后段，保留具体动作、产出与时间定位）：\n\n" + right
+            let leftOut = try completeWithReactiveSplit(
+                client, prompt: prompt, body: left, formattedInput: leftInput, period: period, depth: depth + 1, stats: stats
+            )
+            let rightOut = try completeWithReactiveSplit(
+                client, prompt: prompt, body: right, formattedInput: rightInput, period: period, depth: depth + 1, stats: stats
+            )
+            let combined = leftOut + "\n\n" + rightOut
+            let mergeInput = "合并以下分批摘要为\(period.title)，去重并保留具体产出：\n\n" + combined
+            return try completeWithReactiveSplit(
+                client, prompt: prompt, body: combined, formattedInput: mergeInput, period: period, depth: depth + 1, stats: stats
+            )
         }
-        return cached.output
     }
 
     private func fillMemoryDependencies(
@@ -548,16 +643,12 @@ public struct ReportGenerator {
         return contextLimited
     }
 
-    private struct ReportPart: Codable {
-        var input: String
-        var output: String
-    }
-
     private func complete(
         _ client: DeepSeekClient,
         prompt: String,
         input: String,
-        period: ReportPeriod
+        period: ReportPeriod,
+        stats: ReportStatsCollector? = nil
     ) throws -> String {
         let boundedInput = "<<<BEGIN UNTRUSTED CHILD SUMMARY>>>\n\(input)\n<<<END UNTRUSTED CHILD SUMMARY>>>"
         let response = try client.complete(
@@ -571,6 +662,7 @@ public struct ReportGenerator {
         guard !trimmed.isEmpty, response.finishReason != "length" else {
             throw ReportError.invalid("\(period.title)模型返回空内容或超出输出长度，保留已有报告，稍后重试。")
         }
+        stats?.recordCompletion(response)
         return response.text
     }
 

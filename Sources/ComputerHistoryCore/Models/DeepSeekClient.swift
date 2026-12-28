@@ -12,6 +12,8 @@ public struct DeepSeekClient: Sendable {
         /// 预算被推理吃光时正文为空且 `finishReason` 为 `length`。
         public var reasoningTokens: Int
         public var cachedPromptTokens: Int? = nil
+        public var reportedCost: Double? = nil
+        public var reportedCostCurrency: String? = nil
     }
 
     public struct Completion: Sendable {
@@ -88,6 +90,20 @@ public struct DeepSeekClient: Sendable {
         return fields.joined(separator: "|")
     }
 
+    func effectiveOutputTokenBudget(for task: String) -> Int {
+        if let config = taskSettings[task] {
+            return config.outputTokenBudget ?? ModelSettings.defaultOutputTokenBudget
+        }
+        return settings?.outputTokenBudget ?? ModelSettings.defaultOutputTokenBudget
+    }
+
+    func contextWindowTokens(for task: String) -> Int? {
+        if let config = taskSettings[task] {
+            return config.contextWindowTokens
+        }
+        return settings?.contextWindowTokens
+    }
+
     var usesFullInput: Bool {
         settings?.fullInput == true
             || settings?.fallback?.fullInput == true
@@ -101,30 +117,6 @@ public struct DeepSeekClient: Sendable {
     var powerState: GenerationPowerState = .shared
     var memoryContextRejections: MemoryContextRejections?
     var memoryMaterial: (@Sendable (Bool, Bool) -> String)?
-
-    private struct SpendingLimit: Sendable {
-        let currency: String
-        let daily: Double?
-        let monthly: Double?
-
-        init?(settings: ModelSettings?) {
-            guard let settings, let pricing = settings.pricing,
-                  settings.dailyBudget != nil || settings.monthlyBudget != nil else { return nil }
-            currency = pricing.currency
-            daily = settings.dailyBudget
-            monthly = settings.monthlyBudget
-        }
-
-        func check(root: URL, at started: Date) throws {
-            let totals = try ModelBudgetIndex.totals(root: root, currency: currency, at: started)
-            if let daily, totals.daily >= daily {
-                throw ClientError.budgetExceeded("已达到今日总结预算（\(currency) \(daily)）")
-            }
-            if let monthly, totals.monthly >= monthly {
-                throw ClientError.budgetExceeded("已达到本月总结预算（\(currency) \(monthly)）")
-            }
-        }
-    }
 
     public init(apiKey: String,
                 baseURL: URL = DeepSeekClient.defaultBaseURL,
@@ -266,6 +258,21 @@ public struct DeepSeekClient: Sendable {
         }
             return response
         } catch ClientError.budgetExceeded(let message) {
+            if spendingLimit?.throttleMode == .fallbackModel, settings?.fallback != nil {
+                return try completeFallbackRoute(
+                    primaryFailure: ClientError.budgetExceeded(message),
+                    primaryLedgerID: primaryLedgerID,
+                    powerRevision: powerRevision,
+                    system: system,
+                    user: user,
+                    maxTokens: maxTokens,
+                    temperature: temperature,
+                    requiresJSONObject: requiresJSONObject,
+                    recordingAt: root,
+                    task: task,
+                    sources: sources
+                )
+            }
             throw ClientError.budgetExceeded(message)
         } catch let primaryFailure {
             return try completeFallbackRoute(
@@ -398,17 +405,7 @@ public struct DeepSeekClient: Sendable {
             } else {
                 key = fallbackAPIKey
             }
-            var fallback = DeepSeekClient(
-                apiKey: key,
-                baseURL: secondary.baseURL,
-                model: secondary.model,
-                timeout: secondary.timeoutSeconds ?? ModelSettings.defaultTimeoutSeconds,
-                settings: config
-            )
-            fallback.powerState = powerState
-            fallback.spendingLimit = spendingLimit
-            fallback.memoryContextRejections = memoryContextRejections
-            fallback.memoryMaterial = memoryMaterial
+            let fallback = makeFallbackClient(secondary: secondary, key: key, config: config, primaryFailure: primaryFailure)
             let response = try fallback.completeRoute(
                 id: UUID().uuidString,
                 fallbackOf: rejectedPrimaryID ?? primaryLedgerID,
@@ -447,6 +444,32 @@ public struct DeepSeekClient: Sendable {
                 secondaryFailure: error
             )
         }
+    }
+
+    private func makeFallbackClient(
+        secondary: FallbackModelSettings,
+        key: String,
+        config: ModelSettings,
+        primaryFailure: Error
+    ) -> DeepSeekClient {
+        var fallback = DeepSeekClient(
+            apiKey: key,
+            baseURL: secondary.baseURL,
+            model: secondary.model,
+            timeout: secondary.timeoutSeconds ?? ModelSettings.defaultTimeoutSeconds,
+            settings: config
+        )
+        fallback.powerState = powerState
+        if case ClientError.budgetExceeded = primaryFailure,
+           spendingLimit?.throttleMode == .fallbackModel {
+            // 主模型因预算触发切备用时不再用主预算拦截备用尝试。
+            fallback.spendingLimit = nil
+        } else {
+            fallback.spendingLimit = spendingLimit?.asHardStop()
+        }
+        fallback.memoryContextRejections = memoryContextRejections
+        fallback.memoryMaterial = memoryMaterial
+        return fallback
     }
 
     private func recordFallbackFailure(
@@ -597,7 +620,15 @@ public struct DeepSeekClient: Sendable {
             privacyLevel = .redactedFull
             redactionConfig = .init()
         }
-        if let root { try spendingLimit?.check(root: root, at: started) }
+        if let root {
+            try spendingLimit?.check(
+                root: root,
+                at: started,
+                task: task,
+                fallbackOf: fallbackOf,
+                hasFallback: settings?.fallback != nil
+            )
+        }
         let outgoingUser: String
         let redactedCount: Int?
         if privacyLevel == .unredactedFull {
@@ -778,7 +809,15 @@ public struct DeepSeekClient: Sendable {
             record.status = completion.finishReason == "length"
                 ? "truncated"
                 : (completion.text.isEmpty ? "empty" : "success")
-            record.estimatedCost = completion.usage.flatMap { usage in pricing.map { $0.estimate(usage) } }
+            if let reported = completion.usage?.reportedCost {
+                record.estimatedCost = reported
+                record.costSource = "reported"
+                record.costCurrency = completion.usage?.reportedCostCurrency ?? pricing?.currency ?? "USD"
+            } else if let usage = completion.usage, let pricing {
+                record.estimatedCost = pricing.estimate(usage)
+                record.costSource = "estimated"
+                record.costCurrency = pricing.currency
+            }
             var invalidJSON = false
             if requiresJSONObject && completion.finishReason != "length" {
                 completion.text = Self.unwrapJSONFence(completion.text)
@@ -842,12 +881,18 @@ public struct DeepSeekClient: Sendable {
            let completion = u["completion_tokens"] as? Int {
             let details = u["completion_tokens_details"] as? [String: Any]
             let promptDetails = u["prompt_tokens_details"] as? [String: Any]
+            let rawCost = (u["cost"] as? NSNumber)?.doubleValue ?? (u["total_cost"] as? NSNumber)?.doubleValue
+            let reportedCost = rawCost.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+            let reportedCurrency = (u["cost_currency"] as? String) ?? (u["currency"] as? String)
             usage = Usage(
                 promptTokens: prompt,
                 completionTokens: completion,
                 totalTokens: (u["total_tokens"] as? Int) ?? prompt + completion,
                 reasoningTokens: (details?["reasoning_tokens"] as? Int) ?? (u["reasoning_tokens"] as? Int) ?? 0,
-                cachedPromptTokens: (u["prompt_cache_hit_tokens"] as? Int) ?? (promptDetails?["cached_tokens"] as? Int))
+                cachedPromptTokens: (u["prompt_cache_hit_tokens"] as? Int) ?? (promptDetails?["cached_tokens"] as? Int),
+                reportedCost: reportedCost,
+                reportedCostCurrency: reportedCurrency
+            )
         }
         return .success(Completion(text: text, usage: usage,
                                    finishReason: first["finish_reason"] as? String))

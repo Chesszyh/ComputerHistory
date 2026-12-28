@@ -8,6 +8,19 @@ enum ModelBudgetIndex {
         var monthly: Double = 0
     }
 
+    public struct Snapshot: Sendable, Equatable {
+        public var dailyCost: Double = 0
+        public var monthlyCost: Double = 0
+        public var dailyTokens: Int = 0
+        public var monthlyTokens: Int = 0
+        public var dailyRequests: Int = 0
+        public var monthlyRequests: Int = 0
+        public var dailyUnknownCostCount: Int = 0
+        public var consecutiveUnknownCostCount: Int = 0
+
+        public init() {}
+    }
+
     private struct Fingerprint: Codable, Equatable {
         let device: Int32
         let inode: UInt64
@@ -33,9 +46,13 @@ enum ModelBudgetIndex {
 
     private struct Charge: Codable {
         struct Pricing: Codable { let currency: String }
+        struct Usage: Codable { let totalTokens: Int }
         let startedAt: Date
         let pricing: Pricing?
         let estimatedCost: Double?
+        let costCurrency: String?
+        let usage: Usage?
+        let status: String?
     }
 
     private struct Entry: Codable {
@@ -44,11 +61,21 @@ enum ModelBudgetIndex {
     }
 
     static func fileURL(root: URL) -> URL {
-        ModelRequest.ledgerDirectory(root: root).appendingPathComponent(".budget-index-v1")
+        ModelRequest.ledgerDirectory(root: root).appendingPathComponent(".budget-index-v2")
     }
 
     static func totals(root: URL, currency: String, at started: Date,
                        calendar: Calendar = .current) throws -> Totals {
+        let snap = try snapshot(root: root, currency: currency, at: started, calendar: calendar)
+        return Totals(daily: snap.dailyCost, monthly: snap.monthlyCost)
+    }
+
+    public static func snapshot(
+        root: URL,
+        currency: String?,
+        at started: Date,
+        calendar: Calendar = .current
+    ) throws -> Snapshot {
         try ModelRequest.withLedgerLock(root: root) {
             let dir = ModelRequest.ledgerDirectory(root: root)
             let files: [(name: String, url: URL)]
@@ -58,7 +85,7 @@ enum ModelBudgetIndex {
                     .map { (name: $0.lastPathComponent, url: $0) }
                     .sorted { $0.name < $1.name }
             } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-                return Totals()
+                return Snapshot()
             } catch {
                 throw ModelSettings.SettingsError.invalid("无法核对总结预算，请检查请求台账目录 requests/。")
             }
@@ -68,9 +95,11 @@ enum ModelBudgetIndex {
             let decoder = EventStreamJSON.makeDecoder(acceptingLegacyNumericDates: true)
             var entries = cached ?? [:]
             var changed = cached?.count != files.count
-            var totals = Totals()
+            var result = Snapshot()
             let day = calendar.dateInterval(of: .day, for: started)
             let month = calendar.dateInterval(of: .month, for: started)
+            var completedForStreak: [Charge] = []
+
             for (name, file) in files {
                 guard let fingerprint = Fingerprint(file) else { throw ledgerError(file) }
                 let entry: Entry
@@ -87,21 +116,48 @@ enum ModelBudgetIndex {
                         changed = true
                     } catch { throw ledgerError(file) }
                 }
-                guard entry.charge.pricing?.currency == currency,
-                      let amount = entry.charge.estimatedCost else { continue }
-                let date = entry.charge.startedAt
-                if let day, date >= day.start, date < day.end { totals.daily += amount }
-                if let month, date >= month.start, date < month.end { totals.monthly += amount }
+                let charge = entry.charge
+                let date = charge.startedAt
+                let effectiveCurrency = charge.costCurrency ?? charge.pricing?.currency
+                let tokens = charge.usage?.totalTokens ?? 0
+                let inDay = day.map { date >= $0.start && date < $0.end } ?? false
+                let inMonth = month.map { date >= $0.start && date < $0.end } ?? false
+
+                if inDay {
+                    result.dailyRequests += 1
+                    result.dailyTokens += tokens
+                    if charge.estimatedCost == nil && charge.status != "running" {
+                        result.dailyUnknownCostCount += 1
+                    }
+                }
+                if inMonth {
+                    result.monthlyRequests += 1
+                    result.monthlyTokens += tokens
+                }
+                if let currency, effectiveCurrency == currency, let amount = charge.estimatedCost {
+                    if inDay { result.dailyCost += amount }
+                    if inMonth { result.monthlyCost += amount }
+                }
+                if charge.status != "running" {
+                    completedForStreak.append(charge)
+                }
+            }
+            for charge in completedForStreak.sorted(by: { $0.startedAt > $1.startedAt }) {
+                if charge.estimatedCost == nil {
+                    result.consecutiveUnknownCostCount += 1
+                } else {
+                    break
+                }
             }
             if changed {
                 if entries.count > files.count {
                     let names = Set(files.map(\.name))
                     entries = entries.filter { names.contains($0.key) }
                 }
-                // The verified totals are usable even when persistence of the derived cache fails.
+                // 即使缓存文件落盘失败，已校验的统计快照仍可安全返回。
                 try? save(entries, at: indexURL)
             }
-            return totals
+            return result
         }
     }
 
