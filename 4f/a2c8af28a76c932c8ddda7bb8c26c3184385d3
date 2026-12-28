@@ -1,0 +1,44 @@
+AGENTS.md
+  h_a0b60935de1168 20
+CHANGELOG.md
+  h_a0b60935de1168 5
+CHANGELOG.zh.md
+  h_a0b60935de1168 5
+Sources/ComputerHistoryCore/MCP/MCPServer.swift
+  h_a0b60935de1168 93,102-103,198-201,205-214,226-227,237-242
+Sources/ComputerHistoryCore/Storage/SearchIndex+TimelineOverlay.swift
+  h_a0b60935de1168 1-300
+Sources/ComputerHistoryCore/Storage/SearchIndex.swift
+  h_a0b60935de1168 11,34,43-44,53,70-106,109,126-128,133-134,177-180,188,197,200,207,210,217,220,223,226,264-266,268,281-286,294-295,307,319-321,330,342-348,365,383-386,392-393,427,450,454,459-460,462-469,472-486,752-754,778-780,797-798,807-808,845-848
+Sources/ComputerHistoryCore/Summaries/ActivityEvidence.swift
+  h_a0b60935de1168 114,136,152,157-160,163,351
+Sources/ComputerHistoryCore/Summaries/ActivityEvidenceAppAdapters.swift
+  h_a0b60935de1168 1-107
+Sources/computer-history/CLIArguments.swift
+  h_a0b60935de1168 152-153
+Sources/computer-history/MaintenanceCommands.swift
+  h_a0b60935de1168 322,325-334,347-348
+Tests/ComputerHistoryCoreTests/MCPAndInsightsTests.swift
+  h_a0b60935de1168 174-215
+Tests/ComputerHistoryCoreTests/SearchIndexTests.swift
+  h_a0b60935de1168 98-201
+docs/agent-skill.md
+  h_a0b60935de1168 91,95,103,113
+scripts/test-agent-skill.py
+  h_a0b60935de1168 264-346
+skills/computerhistory-recall/SKILL.md
+  h_a0b60935de1168 22,24
+skills/computerhistory-recall/scripts/query_history.py
+  h_a0b60935de1168 6,22-29,103,105,108,136-361,368,375-376,378-379,407-419,422-423,425,429-430,441-469,472-476,481-538,540-578,710,719,723-726,734,736-742,745,767-768,776-777,803-804,823-828,831,834,836,852,911,924
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4fa2c8af28a76c932c8ddda7bb8c26c3184385d3",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
