@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Add `scripts/benchmark-summary-quality.py` to reproducibly benchmark factual (`--no-model`) vs compact vs full memory summaries, single-shot vs batched (`Map -> Reduce`) daily reports, and simulated cloud vs small local endpoints using synthetic data and an ephemeral mock HTTP server (with optional `--live-url` mode).
 - Unify history queries across `SearchIndex` (schema v3 with `overlay_stamp`), `computer-history search`, MCP `history_search`, and `skills/computerhistory-recall/scripts/query_history.py` so manual edits, away notes (`kind=away`, `evidence=user_away_note`), task renames, pins, corrections, and deletions apply by default, with `--raw` / `include_raw: true` to bypass overlays. Extract app-specific chat chrome and QQ evidence rules into `ActivityEvidenceAppAdapters.swift`, and remove unused `showsRuntimeDetails`, `showsSettings`, `PanelIconButtonStyle`, `InlineLinkButtonStyle`, and `DesignTokens.Spacing.xl`.
 - Support annotating away time period cards (`away:<epoch>`) in `TimelineEdits` with preset chips, optional notes, restore-to-default, and clipboard copy without modifying `away.json` or raw events; extract `HistoryScrollObserver` into `TimelineScrollObserver.swift` to keep `TimelineViews.swift` maintainable.
 - Add a zero-config first-run section inside `PermissionSetupPane` (`OnboardingPresets.swift`) with a one-click local-only experience toggle (`local_only`, no API key required) and checkboxes to exclude common sensitive apps and finance domains without overwriting existing user configurations.

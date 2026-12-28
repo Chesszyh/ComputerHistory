@@ -24,7 +24,7 @@ bin_dir="$(swift build -c release --show-bin-path)"
 ```
 
 - 核心设计来源：[ChatGPT Computer History](https://learn.chatgpt.com/docs/customization/computer-history)
-- 安全边界与基准：[隐私与安全边界](docs/privacy.md)、[复盘记录](docs/postmortem/README.md)、`scripts/benchmark-privacy-and-perf.py`
+- 安全边界与基准：[隐私与安全边界](docs/privacy.md)、[复盘记录](docs/postmortem/README.md)、`scripts/benchmark-privacy-and-perf.py`、`scripts/benchmark-summary-quality.py`
 
 ## 界面演示
 
@@ -88,7 +88,7 @@ python3 scripts/test-process-control.py "$bin_dir/computer-history"
 
 可安装 [跨 Agent 历史查询 Skill](docs/agent-skill.md)，在其他项目的 Coding Agent 中按需检索本机摘要与原始证据。
 
-历史活动支持[固定十分钟或连续任务两种模式](docs/collector.md#时间线模式编辑与复制)，保存后可选择重算范围；摘要单击立即复制，可通过悬停按钮、右键菜单或展开详情进入编辑；连续模式支持任务关联和片段归属纠错，底栏多选支持「选到这里」或 Shift+单击快速选中连续范围后复制。滚动到底部时自动加载更早记录，日期标题自动吸顶。锁屏和长时间无操作分别记录离开原因；具体判定和存储见[采集行为](docs/collector.md#采集行为与局限)。
+历史活动支持[固定十分钟或连续任务两种模式](docs/collector.md#时间线模式编辑与复制)，保存后可选择重算范围；摘要单击立即复制，可通过悬停按钮、右键菜单或展开详情进入编辑；“离开电脑”时段卡片支持填写吃饭、开会、午休等自定义备注并独立保存（不改原始 `away.json`）；连续模式支持任务关联和片段归属纠错，底栏多选支持「选到这里」或 Shift+单击快速选中连续范围后复制。滚动到底部时自动加载更早记录，日期标题自动吸顶。锁屏和长时间无操作分别记录离开原因；具体判定和存储见[采集行为](docs/collector.md#采集行为与局限)。
 
 ```bash
 # 不联网：为已封口的段生成事实摘要

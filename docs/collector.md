@@ -99,7 +99,7 @@
   model.json             # 可选端点、模型和任务模板，不含密钥
   model-health.json      # 最近模型调用健康状态、故障分类与去噪计数
   diagnostics-ledger.jsonl # 封闭词表分钟级脱敏足迹账本
-  search-index.sqlite    # 派生只读 SQLite FTS5 全文索引（schema v2，可随时重建）
+  search-index.sqlite    # 派生只读 SQLite FTS5 全文索引（schema v3，可随时重建）
   long-term-memories.json # 高门槛提炼的活动长期记忆
   long-term-memories-archive.json # 睡眠整合归档的长期记忆
   timeline-deletions.json # 从时间线删除的总结标识
@@ -138,7 +138,7 @@
 | 显式版本化协议 | `computer-history-credentials` | 协议 `"1"`（升级时核对 `--protocol-version`，不兼容时中止升级并要求显式迁移） |
 | 显式版本化协议 | `mcp`（stdio JSON-RPC 2.0） | MCP `protocolVersion` `"2024-11-05"`，`serverInfo.version` 跟随 `AppVersion.version` |
 | 显式版本化持久化 | `behavior-rollup.jsonl` | 每行 `schema_version: 1`；只追加，结构变化须保留旧行可读 |
-| 可重建派生索引 | `search-index.sqlite`、`requests/.budget-index-v1` | `search-index.sqlite` schema `"2"`；版本变化或损坏时可丢弃并从源数据自动重建 |
+| 可重建派生索引 | `search-index.sqlite`、`requests/.budget-index-v2` | `search-index.sqlite` schema `"3"`（含 `overlay_stamp`）；版本变化或损坏时可丢弃并从源数据自动重建 |
 | 须向后可读的配置与数据 | `config.json`、`control.json`、`model.json`、`summary.json`、`segments/`、`memories/`、`narrative.json`、`reports/`、`timeline-edits.json`、`timeline-corrections.json`、`long-term-memories*.json` | 尚无独立 schema 字段；新增字段须保持缺省值向后兼容，非法字段或损坏内容须显式报错且不静默重写旧数据 |
 
 JSONL（逐行 JSON）事件逐条追加。新写入的事件、段元数据、运行日志、模型请求及派生记录中的时间字段跟随系统当前时区，并保留 RFC3339 偏移，例如 `2026-10-20T20:00:00+08:00`；旧的 UTC（协调世界时）字符串与旧版数值日期继续可读，不重写历史数据。段目录名仍使用 UTC 作为稳定标识，保持已有引用和清理规则。时间段按绝对时间边界对齐；时长由 `SegmentClock.durationSeconds` 定义。轮转在写入新事件时触发，静默期和暂停期间不会仅因时钟到点就封口。事件编号在同一采集会话内连续，重启重新开始。
@@ -264,7 +264,7 @@ computer-history backup --disable                             # 关闭自动和�
 
 在设置窗口「时间线模式」选择模式并保存，然后选择“重算当天总结”“重算所有总结”或“不重算”。重算使用已有十分钟记忆与当前模型，只更新活动整理结果，保留原始事件和十分钟记忆。保存模式本身不会请求模型；“不重算”保留自动摘要缓存，展示仍按所选模式排列。重算过程中可以停止；命令行对应 `narrative --overwrite [--day YYYY-MM-DD] --wait-lock`。添加 `--preview-out <新目录>` 可冻结指定日期的来源并生成独立预览，正式事件、记忆和叙述保持不变；失败后相同目录可续跑。预览不复制模型凭据，请求仍使用原目录的模型、费用台账与预算。
 
-摘要单击立即复制，可通过悬停按钮、右键菜单或展开后的“编辑摘要”进入编辑，多选模式下支持“选到这里”或 Shift+单击快速选中连续范围。未归纳的连续模式来源详情、原始事件、十分钟正文和其他阶段性总结保持只读。“恢复自动摘要”移除覆盖层。手动文本保存在 `timeline-edits.json`，只影响时间线展示和复制，不改写来源记忆、日报、周报或导出材料。连续摘要的覆盖绑定来源片段和修订，不依赖模型生成的条目标识；来源正文修订后不将旧覆盖套到新内容。
+摘要单击立即复制，可通过悬停按钮、右键菜单或展开后的“编辑摘要”进入编辑，多选模式下支持“选到这里”或 Shift+单击快速选中连续范围。离开电脑时段卡片同样支持悬停、右键或辅助功能动作“编辑离开说明”（提供吃饭／开会／午休／外出／休息快捷标签，补充说明可选），独立保存于 `timeline-edits.json` 的 `away:<epoch>` 键下，不修改原始 `away.json` 与事件记录。未归纳的连续模式来源详情、原始事件、十分钟正文和其他阶段性总结保持只读。“恢复自动摘要”或“恢复默认记录”移除覆盖层。手动文本保存在 `timeline-edits.json`，只影响时间线展示、复制与默认检索，不改写来源记忆、日报、周报或导出材料。连续摘要的覆盖绑定来源片段和修订，不依赖模型生成的条目标识；来源正文修订后不将旧覆盖套到新内容。
 
 展开活动可查看“同一任务的其他时段”并进入各自原内容，也可编辑任务名称。多选后的“归属”菜单支持“关联为同一任务”“标记为不同任务”“按来源片段拆分”和撤销上次归属修改。纠错保存在 `timeline-corrections.json`，优先于自动关系，不改原始证据。来源修订使约束失效时界面提示重新确认；拆分以现有活动片段为单位，不提供没有时间证据的秒级边界编辑。
 
@@ -438,7 +438,7 @@ PARAMETER num_predict 2400
 | 命令 | 作用 |
 |---|---|
 | `index [--rebuild]` | 同步或重建派生本地 SQLite FTS5 索引（`search-index.sqlite`） |
-| `search [--query ...] [--source summaries\|long_term\|all]` | 查询派生检索索引（默认 JSON 可选） |
+| `search [--query ...] [--source summaries\|long_term\|all] [--raw]` | 查询派生检索索引（默认应用菜单栏编辑／离开备注／置顶／纠错／删除，`--raw` 跳过覆盖层） |
 | `diagnose [--redact] [--file <路径>] [--copy]` | 生成不含正文、标题、URL 与密钥的脱敏诊断摘要 |
 | `pause --duration 30m\|1h\|tomorrow` / `resume` | 定时暂停并在到期后自动恢复，或立即恢复 |
 | `clear --scope 10m\|1h\|today\|all --yes` | 级联清除指定范围的原始段、记忆、叙述、请求、报告与导出（保护正在写入的活动段） |
@@ -451,5 +451,5 @@ PARAMETER num_predict 2400
 
 新增配置项：
 - `config.json` 的 `redaction`：`{ "enabled": true, "customRules": [], "strictCardLuhn": true }`。
-- `summary.json` 的 `outboundPrivacyLevel`：`local_only`、`metadata_only` 或 `redacted_full`。
+- `summary.json` 的 `outboundPrivacyLevel`：`local_only`、`metadata_only`、`redacted_full` 或 `unredacted_full`（高风险）。
 - 采集器根据电源与温控状态（`SystemResourcePace`）自动调整周期性 AX 与 OCR 采样节奏（插电 / 电池 / 低电量或高热降频），不延迟应用切换与输入事件；锁屏通过 `CGSessionCopyCurrentDictionary` 与系统通知双重检查。

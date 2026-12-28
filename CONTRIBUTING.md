@@ -88,7 +88,10 @@ Agent Skill 查询测试只使用临时合成历史，覆盖摘要、时间线�
 ```bash
 python3 scripts/test-agent-skill.py
 python3 scripts/benchmark-privacy-and-perf.py .build/release/computer-history
+python3 scripts/benchmark-summary-quality.py .build/release/computer-history
 ```
+
+`benchmark-summary-quality.py` 默认使用纯离线本地模拟服务和临时合成数据目录（不访问 `~/.computer-history`），对比 `--no-model` 事实摘要／精简／完整取材以及单次与分批日报（Map → Reduce）的事实召回、虚构完成、注入防御、Token 与耗时；也可显式传入 `--live-url` / `--live-model` 对照本机 Ollama 或兼容接口。
 
 向公开仓库的 `main` 推送、提交合并请求或手动触发时运行 CI。Debug、Release 和原生菜单检查在独立的 Apple Silicon macOS 任务中并行执行；每个配置中的集成测试并发运行，日志分别保留为 CI 附件。私有样本与大数据基准保持显式启用，不属于常规 CI。
 
