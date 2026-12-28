@@ -1,0 +1,40 @@
+Sources/ComputerHistoryCore/Accessibility/FrontmostApplication.swift
+  h_a0b60935de1168 120-149
+Sources/ComputerHistoryCore/Accessibility/InputDynamicsTracker.swift
+  h_a0b60935de1168 1-335
+Sources/ComputerHistoryCore/Accessibility/InputTap.swift
+  h_a0b60935de1168 13-15,68-71,97-98,182-190,227-228,261-270,285-315,338-387
+Sources/ComputerHistoryCore/Collection/CollectionSession+RichInput.swift
+  h_a0b60935de1168 1-205
+Sources/ComputerHistoryCore/Collection/CollectionSession+Sampling.swift
+  h_a0b60935de1168 114,437-445,548,557-558,589-590,641-642,817-818
+Sources/ComputerHistoryCore/Collection/CollectionSession.swift
+  h_a0b60935de1168 90,223-229,334-339,573-575,602-604
+Sources/ComputerHistoryCore/Collection/SensitiveTextRedactor.swift
+  h_a0b60935de1168 160-163
+Sources/ComputerHistoryCore/Storage/BehaviorRollupFeatures.swift
+  h_a0b60935de1168 103-104
+Sources/ComputerHistoryCore/Storage/EventStreamModels.swift
+  h_a0b60935de1168 30-31,44-46,59-60,82
+Sources/ComputerHistoryCore/Storage/EventStreamRichInputModels.swift
+  h_a0b60935de1168 1-97
+Sources/ComputerHistoryCore/Summaries/ActivityEvidence.swift
+  h_a0b60935de1168 41-42,54-60,140-147,195-239
+Sources/computer-history/CollectCommand.swift
+  h_a0b60935de1168 74-84,97
+Tests/ComputerHistoryCoreTests/InputDynamicsAndTabletTests.swift
+  h_a0b60935de1168 1-264
+skills/computerhistory-recall/scripts/query_history.py
+  h_a0b60935de1168 695
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d8cbaf915bab9bddbc18da741b8c409b86ff5cdf",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
