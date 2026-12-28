@@ -46,6 +46,8 @@
 - 进程控制使用锁和可验证身份，不能仅依赖 PID 或命令行子串。资源释放必须幂等，并考虑描述符与 PID 复用。
 - 记忆前驱按事件顺序选择，重写不能产生自引用或未来引用；模型输出不能直接当作已验证事实。
 - 存储格式或配置契约变更应考虑现有数据的读取与升级路径，禁止为通过测试而重写用户数据。
+- 归档与段目录读写统一通过 `EventArchive`、`SegmentClock.date(fromSegmentID:)` 与 `MemoryIndex.startedAt(fromFileName:)` 处理，同时兼容混存的 `.jsonl`／`.jsonl.gz`／`.jsonl.xz` 与 20 字符 UTC／24 字符带偏移本地目录；禁止硬编码 `.gz` 后缀或用 `prefix(20)` 字典序比较时间。使用管道流式解压（如 Apple `Compression` `COMPRESSION_LZMA`）时，提前关闭读端路径须设置 `F_SETNOSIGPIPE` 以免触发 `SIGPIPE`。
+- 坚持 SwiftPM 零第三方依赖与无应用层加密（依赖 FileVault + `0o600` 保持纯标准库工具明文直读）。无 Apple Developer ID 证书时，不强行接入会绕过 `manage-install.py` 密钥助手保留逻辑的整包覆盖式自动更新框架（如完整 Sparkle）。
 
 ### 界面与性能边界
 
@@ -53,6 +55,7 @@
 - 菜单栏 `@MainActor` 回调（含按钮与浮层打开）禁止同步扫描目录、解析大文件、同步 SQLite 或发起 IOKit／WindowServer IPC（进程间通信）；应复用缓存快照或放入 `Task.detached`，并以原地轻量状态反馈替代界面冻结。
 - 菜单栏 `NSPopover` 保持静态固定高度与清晰留白，不内嵌动态展开／收缩列表（避免 macOS `NSPopover` 回缩跳动），也不依赖 `.menuStyle(.borderlessButton)` 保留自定义背景；不可逆清理须置于独立设置页的“危险操作区（Danger Zone）”，明确列出时间范围、将被删除与不受影响的数据清单，并要求二次确认（全量清除须输入确认短语，局部范围须勾选确认框）。
 - 高频路径（1 Hz 监督循环、逐事件采集、每帧 AX 遍历）与列表加载须按上千段、上万条记录的长期规模设计：系统状态查询加 TTL（生存时间）缓存、目录扫描用文件戳门控、重型 AX 属性预检仅限 `AXTextArea`（不落到 `AXStaticText`）、账本与日志采用 `O_APPEND` 追加并惰性裁剪、列表与目标读取用轻量解码结构跳过大字段、大文件派生索引按 `doc_id` 哈希增量更新。
+- `CGEventType.tabletPointer`／`tabletProximity` 仅覆盖数位板与数位笔，不代表 MacBook 原生触控板多指手势（捏合、旋转、轻扫、Force Touch）；描述支持范围时须明确区分。高频拖拽与数位板回调必须在 RunLoop 投递前按时间窗合并，按键节奏只保留有界毫秒间隔统计，不保存原始键码。
 
 ## 验证与运行环境
 
@@ -80,7 +83,7 @@
 
 - **提交前文档核对门禁（Before-Commit Hook）**：每次执行 `git commit` 前，必须对照待提交改动检查全仓相关文档（`README.md`、`AGENTS.md`、`CONTRIBUTING.md`、`docs/collector.md`、`docs/privacy.md`、`docs/distribution.md`、`docs/agent-skill.md`、`skills/computerhistory-recall/SKILL.md` 与 `docs/postmortem/`；涉及版本发布时另核对 `VERSION`、`AppVersion.fallbackVersion` 与双语 `CHANGELOG`），将已过时的命令、配置项、文件结构、隐私边界、界面入口和复盘记录同步更新，确认相对链接有效且 `AGENTS.md` 不超 24 KB 预算后再提交。
 - **版本与发布权限**：遵循 [版本与发布约定](CONTRIBUTING.md#版本与发布约定)（保持 `0.x.y`、小粒度提交、`## [Unreleased]` 累积变更、不强制 Conventional Commits 或自动发版）；日常提交不修改 `VERSION`，未经维护者明确指令不得改版、打标签或触发发布流程。
-- 按完整行为组织提交。提交说明只写最终行为和理解它所必需的信息，不复述试错过程。
+- 按完整行为组织提交。提交说明统一使用中文（与 `CONTRIBUTING.md` 一致），只写最终行为和理解它所必需的信息，不复述试错过程。
 - 提交前检查差异与敏感内容；不要提交密钥、真实活动、构建目录或私人研究材料。尊重 [LICENSE](LICENSE) 与 [来源说明](docs/provenance.md)。
 - 本地提交、远端推送、CI（持续集成）通过和服务部署是不同状态，交付时分别报告。推送与发布以任务授权为准，已有授权不重复询问。
 - 本仓库的公开产品发布按 [CI 与版本发布](CONTRIBUTING.md#ci-与版本发布) 操作。完整 CI 通过后，用同次运行的产物执行 [发布工作流](.github/workflows/release.yml)，并核实发布标签指向受测提交、发行包可下载。
