@@ -171,4 +171,46 @@ final class SandboxedAgentSummarizerTests: XCTestCase {
         XCTAssertNotEqual(process.terminationStatus, 0)
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
     }
+
+    func testRealSandboxExecResolvesSymlinkedExecutableAcrossDirectories() throws {
+        let sandbox = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: sandbox.path), "无 sandbox-exec")
+        let root = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let realDir = root.appendingPathComponent("real-bin")
+        let linkDir = root.appendingPathComponent("link-bin")
+        let seg = root.appendingPathComponent("segments/s1")
+        let mem = root.appendingPathComponent("memories")
+        for dir in [realDir, linkDir, seg, mem] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        let realScript = realDir.appendingPathComponent("mock-agent.sh")
+        let deniedWrite = root.appendingPathComponent("should-not-write")
+        let scriptBody = """
+        #!/bin/sh
+        /usr/bin/touch "\(deniedWrite.path)" 2>/dev/null || true
+        printf '%s\\n' '{"text":"### Relevant prior context\\n无。\\n\\n### Important non-obvious context about the user\\n- 无。\\n\\n### 本次活动\\n- **合成验证**：符号链接可执行文件在只读沙箱内正常返回。"}'
+        """
+        try scriptBody.write(to: realScript, atomically: true, encoding: .utf8)
+        chmod(realScript.path, 0o755)
+        let linkScript = linkDir.appendingPathComponent("mock-agent")
+        try FileManager.default.createSymbolicLink(at: linkScript, withDestinationURL: realScript)
+
+        let summarizer = SandboxedAgentSummarizer(
+            backend: .pi,
+            timeoutSeconds: 5,
+            executableOverride: linkScript,
+            useSandboxExec: true,
+            canGenerate: { true }
+        )
+        let result = try summarizer.summarize(
+            prompt: "test",
+            segmentDirectory: seg,
+            memoriesDirectory: mem,
+            recordingRoot: root,
+            segmentID: "s1"
+        )
+        XCTAssertTrue(result.markdown.contains("符号链接可执行文件"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: deniedWrite.path))
+    }
 }

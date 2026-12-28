@@ -174,11 +174,16 @@ public struct SandboxedAgentSummarizer: Sendable {
             guard FileManager.default.isExecutableFile(atPath: sandboxBinary.path) else {
                 throw SummarizerError.sandboxUnavailable
             }
-            let allowed = [
+            let resolvedExecutable = executable.resolvingSymlinksInPath()
+            var allowed: [URL] = [
                 segmentDirectory,
                 memoriesDirectory,
                 executable.deletingLastPathComponent()
             ]
+            let resolvedParent = resolvedExecutable.deletingLastPathComponent()
+            if resolvedParent.standardizedFileURL.path != executable.deletingLastPathComponent().standardizedFileURL.path {
+                allowed.append(resolvedParent)
+            }
             let profile = Self.generateSBPLProfile(allowedReadPaths: allowed)
             let tmp = FileManager.default.temporaryDirectory
                 .appendingPathComponent("ch-agent-\(UUID().uuidString).sb")
@@ -186,7 +191,7 @@ public struct SandboxedAgentSummarizer: Sendable {
             chmod(tmp.path, 0o600)
             profileURL = tmp
             launchURL = sandboxBinary
-            arguments = ["-f", tmp.path, executable.path] + agentArgs
+            arguments = ["-f", tmp.path, resolvedExecutable.path] + agentArgs
         } else {
             launchURL = executable
             arguments = agentArgs
