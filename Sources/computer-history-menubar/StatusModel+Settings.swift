@@ -165,6 +165,58 @@ extension StatusModel {
         setupWindow?.close()
     }
 
+    func loadOnboardingState() {
+        let targetRoot = root
+        Task { [weak self] in
+            let state = await Task.detached(priority: .utility) { () -> (Bool, Set<String>)? in
+                guard let config = try? CollectorConfig.load(rootDirectory: targetRoot),
+                      let summary = try? SummarySettings.load(root: targetRoot) else {
+                    return nil
+                }
+                return (
+                    summary.outboundPrivacyLevel == .localOnly,
+                    OnboardingPresets.selectedPresetIDs(in: config)
+                )
+            }.value
+            guard let self, let state else { return }
+            self.onboardingLocalOnly = state.0
+            self.onboardingExcludedPresetIDs = state.1
+        }
+    }
+
+    func setOnboardingLocalOnly(_ enabled: Bool) {
+        do {
+            let level = try OnboardingPresets.setLocalOnlyExperience(enabled, root: root)
+            onboardingLocalOnly = (level == .localOnly)
+            outboundPrivacyLevel = level
+            onboardingMessage = enabled
+                ? "已切换为纯本地模式（无需 API Key）"
+                : "已切回脱敏全文外发（可随时配置 Ollama 或云端模型）"
+        } catch {
+            onboardingMessage = "无法保存体验模式：\(error.localizedDescription)"
+        }
+    }
+
+    func toggleOnboardingExclusion(_ preset: OnboardingExclusionPreset) {
+        let shouldExclude = !onboardingExcludedPresetIDs.contains(preset.id)
+        do {
+            let count = try OnboardingPresets.applyExclusionPreset(preset, excluded: shouldExclude, root: root)
+            if shouldExclude {
+                onboardingExcludedPresetIDs.insert(preset.id)
+            } else {
+                onboardingExcludedPresetIDs.remove(preset.id)
+            }
+            onboardingMessage = "已保存屏蔽规则（当前共 \(count) 条）"
+            if collectorConfigurationLoaded, let config = try? CollectorConfig.load(rootDirectory: root) {
+                let updated = CollectorSettingsDraft(config)
+                collectorDraft = updated
+                savedCollectorDraft = updated
+            }
+        } catch {
+            onboardingMessage = "无法保存屏蔽规则：\(error.localizedDescription)"
+        }
+    }
+
     func saveOutboundPrivacyLevel() {
         do {
             var settings = try SummarySettings.load(root: root)

@@ -231,6 +231,9 @@ final class StatusModel: ObservableObject {
     @Published var permissionStatus: PermissionStatus?
     @Published var permissionBusy = false
     @Published var permissionMessage: String?
+    @Published var onboardingLocalOnly = false
+    @Published var onboardingExcludedPresetIDs: Set<String> = []
+    @Published var onboardingMessage: String?
     var setupWindow: NSWindow?
     var settingsWindow: NSWindow?
     var savedSummaryDraft: String = ""

@@ -37,6 +37,8 @@ struct PermissionSetupPane: View {
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Divider()
+                    onboardingSection
+                    Divider()
                     HStack {
                         Text("模型密钥").font(.headline)
                         Spacer()
@@ -74,7 +76,57 @@ struct PermissionSetupPane: View {
         .padding(embedded ? 14 : 22)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .disabled(model.permissionBusy)
-        .onAppear { model.refreshPermissions() }
+        .onAppear {
+            model.refreshPermissions()
+            model.loadOnboardingState()
+        }
+    }
+
+    private var onboardingSection: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
+            Text("快速上手（无需 API Key 即可体验）")
+                .font(DesignTokens.Typography.headline)
+            Toggle(isOn: Binding(
+                get: { model.onboardingLocalOnly },
+                set: { model.setOnboardingLocalOnly($0) }
+            )) {
+                Text("先纯本地体验（无需 API Key）")
+                    .font(DesignTokens.Typography.bodyMedium)
+            }
+            .toggleStyle(.checkbox)
+            .accessibilityIdentifier("onboarding-local-only")
+            Text("开启后仅保留本地采集、事实摘要与行为归档；需要增强总结质量时，可随时在设置中配置 Ollama 或云端模型。")
+                .font(DesignTokens.Typography.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("一键排除常见敏感应用或域名")
+                .font(DesignTokens.Typography.footnoteSemibold)
+                .foregroundStyle(.secondary)
+                .padding(.top, DesignTokens.Spacing.xxs)
+            LazyVGrid(
+                columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
+                spacing: DesignTokens.Spacing.sm6
+            ) {
+                ForEach(OnboardingPresets.defaultExclusionPresets) { preset in
+                    Toggle(isOn: Binding(
+                        get: { model.onboardingExcludedPresetIDs.contains(preset.id) },
+                        set: { _ in model.toggleOnboardingExclusion(preset) }
+                    )) {
+                        Text(preset.name)
+                            .font(DesignTokens.Typography.footnote)
+                    }
+                    .toggleStyle(.checkbox)
+                    .help(preset.detail)
+                    .accessibilityIdentifier("onboarding-exclude-\(preset.id)")
+                }
+            }
+            if let message = model.onboardingMessage {
+                Text(message)
+                    .font(DesignTokens.Typography.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private func permission(_ title: String, detail: String, granted: Bool?, kind: String) -> some View {
