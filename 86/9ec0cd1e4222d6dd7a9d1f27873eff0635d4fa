@@ -1,0 +1,34 @@
+AGENTS.md
+  h_a0b60935de1168 16,18
+CHANGELOG.md
+  h_a0b60935de1168 5-8
+CHANGELOG.zh.md
+  h_a0b60935de1168 5-8
+README.md
+  h_a0b60935de1168 3,8-11,91,119
+docs/agent-skill.md
+  h_a0b60935de1168 72,86
+docs/collector.md
+  h_a0b60935de1168 13-14,23-25,76-77,119-120,149,159,167,179
+docs/distribution.md
+  h_a0b60935de1168 3,7,9,11-13,15,17,19,23,25,27,29-36,40,42,48-57,59,61-63
+docs/privacy.md
+  h_a0b60935de1168 7,11
+packaging/homebrew/computer-history.rb
+  h_a0b60935de1168 1-37
+scripts/package-release.sh
+  h_a0b60935de1168 76-78
+scripts/test-build-tools.py
+  h_a0b60935de1168 198-230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "869ec0cd1e4222d6dd7a9d1f27873eff0635d4fa",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
