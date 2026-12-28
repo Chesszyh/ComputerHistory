@@ -1,0 +1,52 @@
+AGENTS.md
+  h_a0b60935de1168 18,24
+Sources/ComputerHistoryCore/Collection/CollectorConfig.swift
+  h_a0b60935de1168 33-42,44-53,57-61,155,191-230,259-263
+Sources/ComputerHistoryCore/Models/ModelBudgetIndex.swift
+  h_a0b60935de1168 126-138
+Sources/ComputerHistoryCore/Storage/BehaviorRollup+Retention.swift
+  h_a0b60935de1168 1-169
+Sources/ComputerHistoryCore/Storage/BehaviorRollup.swift
+  h_a0b60935de1168 103-106
+Sources/ComputerHistoryCore/Storage/DataRetentionPruner.swift
+  h_a0b60935de1168 1-293
+Sources/ComputerHistoryCore/Storage/GitHubBackup.swift
+  h_a0b60935de1168 4,6-23,26,28,31-67,219-223,234-242,276-304,307,312-318,321-326,328-347,349-365,367
+Sources/ComputerHistoryCore/Timeline/ConfigurationDrafts.swift
+  h_a0b60935de1168 218-222,241-245,276-281
+Sources/computer-history-menubar/RetentionAndBackupSettingsViews.swift
+  h_a0b60935de1168 1-149
+Sources/computer-history-menubar/SettingsPane.swift
+  h_a0b60935de1168 373,737
+Sources/computer-history-menubar/StatusModel+ReportsAndUsage.swift
+  h_a0b60935de1168 177,180,201,205-209,214-215
+Sources/computer-history-menubar/StatusModel+Settings.swift
+  h_a0b60935de1168 20-24
+Sources/computer-history-menubar/StatusModel.swift
+  h_a0b60935de1168 151,234,265
+Sources/computer-history/CLIArguments.swift
+  h_a0b60935de1168 21,180-181,183-184
+Sources/computer-history/MaintenanceCommands.swift
+  h_a0b60935de1168 92-111,186-194,196-198,201-216,229-260,449-451
+Sources/computer-history/SuperviseCommand.swift
+  h_a0b60935de1168 177-178,246-251,343-351,383-387
+Sources/computer-history/main.swift
+  h_a0b60935de1168 101-103
+Tests/ComputerHistoryCoreTests/ConfigurationEditorTests.swift
+  h_a0b60935de1168 99-108,112,119-123
+Tests/ComputerHistoryCoreTests/DataRetentionAndBackupFrequencyTests.swift
+  h_a0b60935de1168 1-232
+docs/collector.md
+  h_a0b60935de1168 162-163,245-246,248,252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2b5995e0db080f997b171a4023ac7889fbcf7a3c",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
