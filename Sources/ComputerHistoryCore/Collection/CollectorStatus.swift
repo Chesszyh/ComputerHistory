@@ -119,7 +119,9 @@ public struct CollectorStatus: Sendable, Equatable {
                 from: Data(contentsOf: dir.appendingPathComponent("metadata.json")))
             if sealedMetadata?.damagedLines != nil { incomplete = true }
             let fileModDate = attrs[.modificationDate] as? Date
-            let modified = eventsURL.pathExtension == "gz" ? (sealedMetadata?.endedAt ?? fileModDate) : fileModDate
+            let modified = EventArchive.isArchivedEventsFile(eventsURL)
+                ? (sealedMetadata?.endedAt ?? fileModDate)
+                : fileModDate
             if let modified {
                 lastWrite = lastWrite.map { max($0, modified) } ?? modified
             }

@@ -132,7 +132,7 @@ public struct MemoryIndex: Sendable {
             for line in citations.split(separator: "\n") where line.hasPrefix("- ") {
                 let path = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
                 let url = URL(fileURLWithPath: path)
-                guard ["events.jsonl", "events.jsonl.gz"].contains(url.lastPathComponent) else { continue }
+                guard EventArchive.isEventsFileName(url.lastPathComponent) else { continue }
                 let candidate = url.deletingLastPathComponent().lastPathComponent
                 if MemoryWriter.fileName(segmentID: candidate) == name {
                     segmentID = candidate

@@ -186,7 +186,7 @@ public actor TraySnapshotLoader {
         }
         status.data.lastWriteAt = newestSegmentDirectories.compactMap { dir in
             let url = EventArchive.eventsURL(in: dir)
-            if url.pathExtension == "gz", let ended = metadata(in: dir)?.value?.endedAt {
+            if EventArchive.isArchivedEventsFile(url), let ended = metadata(in: dir)?.value?.endedAt {
                 return ended
             }
             return stamp(url)?.modified
@@ -397,7 +397,7 @@ public actor TraySnapshotLoader {
             let manifest = metadata(in: dir)
             let meta = manifest?.value
             if meta?.damagedLines != nil { incomplete = true }
-            let written = url.pathExtension == "gz" ? (meta?.endedAt ?? current.modified) : current.modified
+            let written = EventArchive.isArchivedEventsFile(url) ? (meta?.endedAt ?? current.modified) : current.modified
             lastWrite = max(lastWrite ?? written, written)
 
             if let date = SegmentClock.date(fromSegmentID: dir.lastPathComponent) {
@@ -447,7 +447,7 @@ public actor TraySnapshotLoader {
     }
 
     private func countEvents(in url: URL, stamp current: Stamp, bytesRead: inout Int) -> Int? {
-        if url.pathExtension == "gz" {
+        if EventArchive.isArchivedEventsFile(url) {
             if let cached = counters[url], cached.stamp == current {
                 return cached.count
             }

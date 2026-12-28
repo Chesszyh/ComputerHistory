@@ -8,6 +8,19 @@ import CoreFoundation
 /// 不会因新增字段而失效。
 public struct CollectorConfig: Sendable {
 
+    /// 归档压缩格式（默认 `gzip` 兼容旧版工具，可选内置 `xz` 降低磁盘占用）。
+    public enum ArchiveCompression: String, Codable, Sendable, CaseIterable {
+        case gzip = "gzip"
+        case xz = "xz"
+
+        public var label: String {
+            switch self {
+            case .gzip: return "gzip（默认，兼容旧版）"
+            case .xz: return "xz（更高压缩率，内置 LZMA）"
+            }
+        }
+    }
+
     /// 观测策略：决定哪些应用与域名被采集。
     public var policy: ObservationPolicy
 
@@ -22,6 +35,7 @@ public struct CollectorConfig: Sendable {
     public var windowTextApplications: [String]
     public var windowTextDisabledApplications: [String]
     public var activityWatchEnabled: Bool
+    public var archiveCompression: ArchiveCompression
     public var redaction: SensitiveTextRedactor.Config
 
     public struct Retention: Sendable {
@@ -70,6 +84,7 @@ public struct CollectorConfig: Sendable {
         windowTextApplications: [String] = [],
         windowTextDisabledApplications: [String] = [],
         activityWatchEnabled: Bool = false,
+        archiveCompression: ArchiveCompression = .gzip,
         redaction: SensitiveTextRedactor.Config = .init()
     ) {
         self.policy = policy
@@ -79,6 +94,7 @@ public struct CollectorConfig: Sendable {
         self.windowTextApplications = windowTextApplications
         self.windowTextDisabledApplications = windowTextDisabledApplications
         self.activityWatchEnabled = activityWatchEnabled
+        self.archiveCompression = archiveCompression
         self.redaction = redaction
     }
 
@@ -122,6 +138,7 @@ public struct CollectorConfig: Sendable {
             "windowTextApplications",
             "windowTextDisabledApplications",
             "activityWatchEnabled",
+            "archiveCompression",
             "redaction",
         ]
         try ConfigValidation.keys(dict, allowed: allowedRootKeys, path: "config")
@@ -151,41 +168,54 @@ public struct CollectorConfig: Sendable {
             }
             config.activityWatchEnabled = flag.boolValue
         }
+        if let rawCompression = dict["archiveCompression"] {
+            guard let value = rawCompression as? String,
+                  let compression = ArchiveCompression(rawValue: value) else {
+                throw ConfigError.invalidField("archiveCompression", expected: "gzip 或 xz")
+            }
+            config.archiveCompression = compression
+        }
         if let r = try ConfigValidation.object(dict, "retention") {
             config.retention = try decodeRetention(from: r)
         }
         if let rawRedaction = try ConfigValidation.object(dict, "redaction") {
-            let redactionKeys: Set<String> = ["enabled", "customRules", "strictCardLuhn"]
-            try ConfigValidation.keys(rawRedaction, allowed: redactionKeys, path: "redaction")
-            if let enabledRaw = rawRedaction["enabled"] {
-                guard let flag = enabledRaw as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
-                    throw ConfigError.invalidField("redaction.enabled", expected: "布尔值")
-                }
-                config.redaction.enabled = flag.boolValue
-            }
-            if let luhnRaw = rawRedaction["strictCardLuhn"] {
-                guard let flag = luhnRaw as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
-                    throw ConfigError.invalidField("redaction.strictCardLuhn", expected: "布尔值")
-                }
-                config.redaction.strictCardLuhn = flag.boolValue
-            }
-            if let rulesRaw = rawRedaction["customRules"] {
-                guard let rules = rulesRaw as? [String] else {
-                    throw ConfigError.invalidField("redaction.customRules", expected: "正则表达式字符串数组")
-                }
-                if let bad = SensitiveTextRedactor.validateCustomRules(rules) {
-                    throw ConfigError.invalidField(
-                        "redaction.customRules[\(bad.index)]",
-                        expected: "有效的正则表达式（\(bad.reason)）"
-                    )
-                }
-                config.redaction.customRules = rules
-            }
+            config.redaction = try decodeRedaction(from: rawRedaction)
         }
         if let policy = try ConfigValidation.object(dict, "policy") {
             config.policy = try ObservationPolicy(json: policy)
         }
         return config
+    }
+
+    private static func decodeRedaction(from rawRedaction: [String: Any]) throws -> SensitiveTextRedactor.Config {
+        let redactionKeys: Set<String> = ["enabled", "customRules", "strictCardLuhn"]
+        try ConfigValidation.keys(rawRedaction, allowed: redactionKeys, path: "redaction")
+        var redaction = SensitiveTextRedactor.Config()
+        if let enabledRaw = rawRedaction["enabled"] {
+            guard let flag = enabledRaw as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
+                throw ConfigError.invalidField("redaction.enabled", expected: "布尔值")
+            }
+            redaction.enabled = flag.boolValue
+        }
+        if let luhnRaw = rawRedaction["strictCardLuhn"] {
+            guard let flag = luhnRaw as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
+                throw ConfigError.invalidField("redaction.strictCardLuhn", expected: "布尔值")
+            }
+            redaction.strictCardLuhn = flag.boolValue
+        }
+        if let rulesRaw = rawRedaction["customRules"] {
+            guard let rules = rulesRaw as? [String] else {
+                throw ConfigError.invalidField("redaction.customRules", expected: "正则表达式字符串数组")
+            }
+            if let bad = SensitiveTextRedactor.validateCustomRules(rules) {
+                throw ConfigError.invalidField(
+                    "redaction.customRules[\(bad.index)]",
+                    expected: "有效的正则表达式（\(bad.reason)）"
+                )
+            }
+            redaction.customRules = rules
+        }
+        return redaction
     }
 
     private static func decodeRetention(from raw: [String: Any]) throws -> Retention {
@@ -247,6 +277,7 @@ public struct CollectorConfig: Sendable {
             "windowTextApplications": windowTextApplications,
             "windowTextDisabledApplications": windowTextDisabledApplications,
             "activityWatchEnabled": activityWatchEnabled,
+            "archiveCompression": archiveCompression.rawValue,
             "redaction": [
                 "enabled": redaction.enabled,
                 "customRules": redaction.customRules,

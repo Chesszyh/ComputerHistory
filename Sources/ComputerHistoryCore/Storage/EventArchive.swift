@@ -1,10 +1,23 @@
 import Foundation
 
-/// 活动段保留 JSONL；封口段用系统 gzip 流式归档，读取端使用同一入口。
+/// 活动段保留 JSONL；封口段支持系统 gzip 或内置 xz（LZMA）流式归档，读取端使用同一入口。
 public enum EventArchive {
+    public static let archivedExtensions: Set<String> = ["gz", "xz"]
+
+    public static func isArchivedEventsFile(_ url: URL) -> Bool {
+        archivedExtensions.contains(url.pathExtension)
+    }
+
+    public static func isEventsFileName(_ name: String) -> Bool {
+        name == "events.jsonl" || name == "events.jsonl.xz" || name == "events.jsonl.gz"
+    }
+
     public static func eventsURL(in directory: URL) -> URL {
+        let fm = FileManager.default
         let plain = directory.appendingPathComponent("events.jsonl")
-        if FileManager.default.fileExists(atPath: plain.path) { return plain }
+        if fm.fileExists(atPath: plain.path) { return plain }
+        let xz = directory.appendingPathComponent("events.jsonl.xz")
+        if fm.fileExists(atPath: xz.path) { return xz }
         return directory.appendingPathComponent("events.jsonl.gz")
     }
 
@@ -12,13 +25,13 @@ public enum EventArchive {
                               _ body: (FileHandle) throws -> T) throws -> T {
         var url = FileManager.default.fileExists(atPath: requested.path)
             ? requested : eventsURL(in: requested.deletingLastPathComponent())
-        if url.pathExtension != "gz" {
+        if !isArchivedEventsFile(url) {
             let handle: FileHandle?
             do { handle = try FileHandle(forReadingFrom: url) }
             catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-                // 归档压缩可能在路径检查与打开句柄之间将原文替换为 gzip 文件。
+                // 归档压缩可能在路径检查与打开句柄之间将原文替换为压缩归档文件。
                 let replacement = eventsURL(in: url.deletingLastPathComponent())
-                guard replacement.pathExtension == "gz", FileManager.default.fileExists(atPath: replacement.path)
+                guard isArchivedEventsFile(replacement), FileManager.default.fileExists(atPath: replacement.path)
                 else { throw error }
                 url = replacement
                 handle = nil
@@ -27,6 +40,9 @@ public enum EventArchive {
                 defer { try? handle.close() }
                 return try body(handle)
             }
+        }
+        if url.pathExtension == "xz" {
+            return try withXZReader(at: url, consumesEntireFile: consumesEntireFile, body)
         }
         let process = Process()
         let pipe = Pipe()
@@ -130,10 +146,12 @@ public enum EventArchive {
         }
     }
 
-    public static func archive(directory: URL) throws {
+    public static func archive(
+        directory: URL,
+        compression: CollectorConfig.ArchiveCompression = .gzip
+    ) throws {
         let fm = FileManager.default
         let source = directory.appendingPathComponent("events.jsonl")
-        let target = directory.appendingPathComponent("events.jsonl.gz")
         guard fm.fileExists(atPath: directory.appendingPathComponent("metadata.json").path) else { return }
         let metaURL = directory.appendingPathComponent("metadata.json")
         var meta = try EventStreamJSON.makeDecoder().decode(EventStreamMetadata.self, from: Data(contentsOf: metaURL))
@@ -142,33 +160,61 @@ public enum EventArchive {
             try EventStreamJSON.makeEncoder().encode(meta).write(to: metaURL, options: .atomic)
         }
         guard fm.fileExists(atPath: source.path) else { return }
-        let temporary = directory.appendingPathComponent(".events-\(UUID().uuidString).gz")
-        fm.createFile(atPath: temporary.path, contents: nil)
+        let targetExtension = compression == .xz ? "xz" : "gz"
+        let staleExtension = compression == .xz ? "gz" : "xz"
+        let target = directory.appendingPathComponent("events.jsonl.\(targetExtension)")
+        let stale = directory.appendingPathComponent("events.jsonl.\(staleExtension)")
+        let temporary = directory.appendingPathComponent(".events-\(UUID().uuidString).\(targetExtension)")
         defer { try? fm.removeItem(at: temporary) }
-        let output = try FileHandle(forWritingTo: temporary)
-        let errors = Pipe()
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/gzip")
-        process.arguments = ["-c", source.path]
-        process.standardOutput = output
-        process.standardError = errors
-        defer { try? output.close() }
-        try SupervisedLifetime.withHelper(process) { process.waitUntilExit() }
-        try output.close()
-        guard process.terminationStatus == 0 else {
-            throw ArchiveError.failed(String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
+
+        if compression == .xz {
+            try compressXZ(source: source, destination: temporary)
+        } else {
+            fm.createFile(atPath: temporary.path, contents: nil)
+            let output = try FileHandle(forWritingTo: temporary)
+            let errors = Pipe()
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/gzip")
+            process.arguments = ["-c", source.path]
+            process.standardOutput = output
+            process.standardError = errors
+            defer { try? output.close() }
+            try SupervisedLifetime.withHelper(process) { process.waitUntilExit() }
+            try output.close()
+            guard process.terminationStatus == 0 else {
+                throw ArchiveError.failed(String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
+            }
         }
-        // 先原子替换归档，再删原文；中断时读取端优先原文，可重新归档。
+        // 先原子替换归档，再删原文与旧格式残留；中断时读取端优先原文，可重新归档。
         if fm.fileExists(atPath: target.path) { _ = try fm.replaceItemAt(target, withItemAt: temporary) }
         else { try fm.moveItem(at: temporary, to: target) }
         try fm.removeItem(at: source)
+        if fm.fileExists(atPath: stale.path) {
+            try? fm.removeItem(at: stale)
+        }
     }
 
-    public static func archiveCompleted(root: URL) throws {
+    public static func archiveCompleted(
+        root: URL,
+        compression: CollectorConfig.ArchiveCompression? = nil
+    ) throws {
+        let resolvedCompression: CollectorConfig.ArchiveCompression
+        if let compression {
+            resolvedCompression = compression
+        } else {
+            let configURL = CollectorConfig.fileURL(rootDirectory: root)
+            if FileManager.default.fileExists(atPath: configURL.path),
+               let data = try? Data(contentsOf: configURL),
+               let config = try? CollectorConfig.decode(from: data) {
+                resolvedCompression = config.archiveCompression
+            } else {
+                resolvedCompression = .gzip
+            }
+        }
         let directory = root.appendingPathComponent("segments")
         let dirs = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         for dir in dirs where SegmentClock.date(fromSegmentID: dir.lastPathComponent) != nil {
-            try archive(directory: dir)
+            try archive(directory: dir, compression: resolvedCompression)
         }
     }
 

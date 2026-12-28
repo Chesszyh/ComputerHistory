@@ -25,7 +25,7 @@ def audit(event, values):
         path, mode, flags = values
         if (mode and any(c in mode for c in "wax+")) or flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND):
             raise RuntimeError("forbidden write: " + str(path))
-        if os.environ.get("RECALL_DENY_EVENTS") and str(path).endswith(("events.jsonl", "events.jsonl.gz")):
+        if os.environ.get("RECALL_DENY_EVENTS") and str(path).endswith(("events.jsonl", "events.jsonl.gz", "events.jsonl.xz")):
             raise RuntimeError("summaries must not read events")
 sys.dont_write_bytecode = True
 sys.addaudithook(audit)

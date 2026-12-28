@@ -217,10 +217,14 @@ public enum HistoryClearer {
             }
             let plainURL = directory.appendingPathComponent("events.jsonl")
             let gzURL = directory.appendingPathComponent("events.jsonl.gz")
+            let xzURL = directory.appendingPathComponent("events.jsonl.xz")
             try output.write(to: plainURL, options: .atomic)
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: plainURL.path)
             if FileManager.default.fileExists(atPath: gzURL.path) {
                 try? FileManager.default.removeItem(at: gzURL)
+            }
+            if FileManager.default.fileExists(atPath: xzURL.path) {
+                try? FileManager.default.removeItem(at: xzURL)
             }
             if var updatedMeta = metadata {
                 updatedMeta.eventCount = kept.count

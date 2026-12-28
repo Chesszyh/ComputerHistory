@@ -65,6 +65,18 @@ struct DataRetentionSettingsCard: View {
                 .font(DesignTokens.Typography.caption)
                 .foregroundStyle(.secondary)
         }
+
+        SettingsDisclosure("存储格式与时区") {
+            SettingsPicker(
+                "封口段压缩",
+                selection: $model.collectorDraft.archiveCompression,
+                choices: CollectorConfig.ArchiveCompression.allCases.map { ($0, $0.label) }
+            )
+            .accessibilityIdentifier("collector-archive-compression")
+            Text("历史 .jsonl、.jsonl.gz 与 .jsonl.xz 均可混合读取；更改仅作用于后续封口归档。")
+                .font(DesignTokens.Typography.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 

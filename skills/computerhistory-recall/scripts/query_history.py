@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import heapq
 import json
+import lzma
 import math
 import os
 from pathlib import Path
@@ -634,13 +635,20 @@ class History:
         except FileNotFoundError:
             return
         for segment in segments:
-            # Match EventArchive.eventsURL: plain wins while an archive is being sealed.
+            # Match EventArchive.eventsURL: plain wins, then xz, then legacy gzip.
             path = segment / "events.jsonl"
+            if not path.exists():
+                path = segment / "events.jsonl.xz"
             if not path.exists():
                 path = segment / "events.jsonl.gz"
             if not path.exists():
                 continue
-            opener = gzip.open if path.suffix == ".gz" else open
+            if path.suffix == ".xz":
+                opener = lzma.open
+            elif path.suffix == ".gz":
+                opener = gzip.open
+            else:
+                opener = open
             try:
                 with opener(path, "rb") as handle:
                     for number, raw in enumerate(handle, 1):
@@ -698,8 +706,8 @@ class History:
                                           line=number, segment=segment.name, window_title=window.get("title"),
                                           evidence="recorded_event", text_evidence=keyboard.get("textEvidence", "unknown"),
                                           ax_source=ax.get("source"))
-            except (gzip.BadGzipFile, EOFError, zlib.error):
-                self.warn(path, "damaged gzip archive; remaining records unavailable")
+            except (gzip.BadGzipFile, lzma.LZMAError, EOFError, zlib.error):
+                self.warn(path, "damaged compressed archive; remaining records unavailable")
 
 
 def _file_stamp(path):
