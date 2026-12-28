@@ -1,0 +1,38 @@
+Sources/ComputerHistoryCore/Collection/CollectionSession.swift
+  h_a0b60935de1168 32,44,55,74,646-647
+Sources/ComputerHistoryCore/Collection/CollectorConfig.swift
+  h_a0b60935de1168 24-36,52,102,113,158,195-201,305
+Sources/ComputerHistoryCore/Collection/DiagnosticLedger.swift
+  h_a0b60935de1168 50,56-62,67-70,94,96,99,102,105,116-124,137-140,147-148,155,237
+Sources/ComputerHistoryCore/Storage/DateFormatting.swift
+  h_a0b60935de1168 169-199
+Sources/ComputerHistoryCore/Storage/SegmentWriter.swift
+  h_a0b60935de1168 45-59,65-77,125-131,134
+Sources/ComputerHistoryCore/Summaries/MemoryIndex.swift
+  h_a0b60935de1168 85-96,106-108
+Sources/ComputerHistoryCore/Timeline/ConfigurationDrafts.swift
+  h_a0b60935de1168 225,250,306
+Sources/ComputerHistoryCore/Timeline/TraySnapshotLoader+Timeline.swift
+  h_a0b60935de1168 202
+Sources/ComputerHistoryCore/Timeline/TraySnapshotLoader.swift
+  h_a0b60935de1168 502,506,511-512,519-520
+Sources/computer-history-menubar/RetentionAndBackupSettingsViews.swift
+  h_a0b60935de1168 76-82
+Sources/computer-history/CollectCommand.swift
+  h_a0b60935de1168 292,347
+Tests/ComputerHistoryCoreTests/LocalTimezoneSegmentsTests.swift
+  h_a0b60935de1168 1-175
+skills/computerhistory-recall/scripts/query_history.py
+  h_a0b60935de1168 67-74,638-641
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "33c73b89905e04c654e13fb4295b6a8d44bc0125",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
