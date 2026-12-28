@@ -38,7 +38,8 @@ public enum ActivityEvidence {
 
     static func isMeaningfulInteraction(_ event: EventStreamRecord) -> Bool {
         let directKinds: [EventStreamEventKind] = [
-            .mouseClick, .mouseContextMenu, .mouseDrag, .mouseScroll, .keyboardShortcut, .keyboardSubmit,
+            .mouseClick, .mouseContextMenu, .mouseDrag, .mouseScroll,
+            .keyboardShortcut, .keyboardSubmit, .tabletGesture,
         ]
         if directKinds.contains(event.kind) { return true }
         return event.kind == .keyboardTextInput && event.keyboard?.textEvidence == .editedValue
@@ -50,8 +51,13 @@ public enum ActivityEvidence {
         let scrolls = events.filter { $0.kind == .mouseScroll }.count
         let keys = events.filter { [.keyboardShortcut, .keyboardSubmit].contains($0.kind) }.count
         let edits = events.filter { $0.kind == .keyboardTextInput && $0.keyboard?.textEvidence == .editedValue }.count
-        var text = "明确交互记录：鼠标 \(clicks) 次，浏览滚动证据 \(scrolls) 条，快捷键或提交 \(keys) 次，确证编辑片段 \(edits) 段。\n"
-        if clicks + scrolls + keys + edits == 0 {
+        let tablets = events.filter { $0.kind == .tabletGesture }.count
+        var text = "明确交互记录：鼠标 \(clicks) 次，浏览滚动证据 \(scrolls) 条，快捷键或提交 \(keys) 次，确证编辑片段 \(edits) 段"
+        if tablets > 0 {
+            text += "，数位板手势 \(tablets) 次"
+        }
+        text += "。\n"
+        if clicks + scrolls + keys + edits + tablets == 0 {
             if inputDegraded {
                 text += "本段输入监听未处于活动状态，未能采集键鼠操作证据。只描述界面处于前台、停留或内容变化。\n"
             } else {
@@ -131,18 +137,14 @@ public enum ActivityEvidence {
                 }
             }
         }
-        if let target = event.mouse?.target {
-            if let label = [target.title, target.description].compactMap({ $0 }).first,
-               !ActivityEvidenceAppAdapters.isChromeNoise(label, app: app) {
-                let action = event.kind == .mouseScroll ? "浏览滚动" : "点击"
-                facts.append("\(action)：\(MemoryWriter.truncate(label, characterBudget == nil ? Int.max : 100))")
-                hasContent = true
-                if event.kind != .mouseScroll { priority = 1 }
-            }
-        } else if event.kind == .mouseScroll {
-            facts.append("浏览滚动")
-            hasContent = true
-        }
+        appendInteractionFacts(
+            from: event,
+            app: app,
+            characterBudget: characterBudget,
+            facts: &facts,
+            hasContent: &hasContent,
+            priority: &priority
+        )
         if let ax = event.ax {
             // 按渲染节点切分，续行仍属于该节点；不能把旧差分的 ~ 续行误作新增内容。
             let values = screenNodes(
@@ -188,6 +190,51 @@ public enum ActivityEvidence {
             priority: priority,
             changedScreen: event.ax?.mode == .diffFromPrevious
         )
+    }
+
+    private static func appendInteractionFacts(
+        from event: EventStreamRecord,
+        app: EventStreamApp,
+        characterBudget: Int?,
+        facts: inout [String],
+        hasContent: inout Bool,
+        priority: inout Int
+    ) {
+        if let target = event.mouse?.target {
+            if let label = [target.title, target.description].compactMap({ $0 }).first,
+               !ActivityEvidenceAppAdapters.isChromeNoise(label, app: app) {
+                let action = event.kind == .mouseScroll ? "浏览滚动" : "点击"
+                facts.append("\(action)：\(MemoryWriter.truncate(label, characterBudget == nil ? Int.max : 100))")
+                hasContent = true
+                if event.kind != .mouseScroll { priority = 1 }
+            }
+        } else if event.kind == .mouseScroll {
+            facts.append("浏览滚动")
+            hasContent = true
+        } else if event.kind == .mouseDrag,
+                  let mouse = event.mouse,
+                  mouse.origin != nil || mouse.destination != nil {
+            let originLabel = mouse.origin?.element.flatMap { [$0.title, $0.description].compactMap { $0 }.first }
+            let destLabel = mouse.destination?.element.flatMap { [$0.title, $0.description].compactMap { $0 }.first }
+            let detail = [originLabel, destLabel].compactMap { $0 }.joined(separator: " → ")
+            let suffix = MemoryWriter.truncate(detail, characterBudget == nil ? Int.max : 120)
+            facts.append(detail.isEmpty ? "鼠标拖拽" : "拖拽：\(suffix)")
+            hasContent = true
+            priority = max(priority, 1)
+        }
+        if event.kind == .selectionChanged,
+           let selected = event.selection?.selectedText?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !selected.isEmpty,
+           !ActivityEvidenceAppAdapters.isChromeNoise(selected, app: app) {
+            facts.append("选中文本：\(MemoryWriter.truncate(selected, characterBudget == nil ? Int.max : 200))")
+            hasContent = true
+            priority = max(priority, 1)
+        }
+        if event.kind == .tabletGesture, let tablet = event.tablet {
+            facts.append("数位板：\(tablet.gestureKind ?? tablet.phase)")
+            hasContent = true
+            priority = max(priority, 1)
+        }
     }
 
     private static func renderFullMaterial(

@@ -87,6 +87,7 @@ public final class CollectionSession {
         }
         var focusedText = FrontmostApplication.focusedTextSnapshot(for:window:access:)
         var focusedTarget = FrontmostApplication.focusedElement(for:window:access:)
+        var focusedSelection = FrontmostApplication.focusedSelection(for:window:access:)
         var clickedTarget = FrontmostApplication.clickedElement(at:for:window:access:)
         var idleSeconds: () -> TimeInterval? = { InputTap.secondsSinceLastInput }
         var isScreenLocked: () -> Bool = { false }
@@ -219,6 +220,13 @@ public final class CollectionSession {
     var inputActivity: (owner: FrontmostSnapshotContext, focus: TextInputTracker.Focus, at: Date)?
     var lastScroll: (owner: FrontmostSnapshotContext, at: Date)?
     let scrollThrottleInterval: TimeInterval = 1.0
+    var dragTracker = DragTracker()
+    var keyCadenceTracker = KeyCadenceTracker()
+    var scrollDynamicsTracker = ScrollDynamicsTracker()
+    var tabletClassifier = TabletGestureClassifier()
+    var lastSelectionKey: String?
+    var lastSelectionSampleAt = Date.distantPast
+    let selectionThrottleInterval: TimeInterval = 0.5
 
     /// 供外部观察状态。
     public internal(set) var currentSegmentID: String?
@@ -323,6 +331,12 @@ public final class CollectionSession {
         textContext = nil
         inputActivity = nil
         lastScroll = nil
+        dragTracker.reset()
+        keyCadenceTracker.reset()
+        scrollDynamicsTracker.reset()
+        tabletClassifier.reset()
+        lastSelectionKey = nil
+        lastSelectionSampleAt = .distantPast
     }
 
     /// 开始采集。写一条 `session.started`，并开启第一个 segment。
@@ -556,7 +570,9 @@ public final class CollectionSession {
         keyboard: EventStreamKeyboardInteraction?,
         selection: EventStreamSelection?,
         ax: EventStreamAXTree?,
-        activityWatch: ActivityWatchEvidence? = nil
+        activityWatch: ActivityWatchEvidence? = nil,
+        tablet: EventStreamTabletInteraction? = nil,
+        dynamics: EventStreamInputDynamics? = nil
     ) -> Bool {
         // 暂停期间一律不写入。输入事件由事件监听回调触发，不经过采样入口，
         // 因此这里也要挡一次。
@@ -583,7 +599,9 @@ public final class CollectionSession {
                 keyboard: keyboard,
                 selection: selection,
                 ax: ax,
-                activityWatch: activityWatch
+                activityWatch: activityWatch,
+                tablet: tablet,
+                dynamics: dynamics
             )
             // 自定义脱敏规则损坏时采用失效关闭策略，拒绝明文落盘。
             guard let record = redactor.redact(rawRecord) else {

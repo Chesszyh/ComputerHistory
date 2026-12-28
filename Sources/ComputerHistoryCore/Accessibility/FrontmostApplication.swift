@@ -117,6 +117,36 @@ public enum FrontmostApplication {
         return access.canRead ? target : nil
     }
 
+    static func focusedSelection(for app: EventStreamApp?, window: ObservedWindow?,
+                                 access: AccessibilityRead) -> EventStreamSelection? {
+        guard let pid = app?.processIdentifier, let window,
+              let el = AXTreeReader.focusedElement(ofApplication: pid, within: window, access: access) else {
+            return nil
+        }
+        let attributes = AXTreeReader.Attributes(el, access: access)
+        guard !attributes.isSecure, access.canRead else { return nil }
+        var range: EventStreamTextRange?
+        if let raw = AXTreeReader.copyValue(el, kAXSelectedTextRangeAttribute, access: access),
+           let axValue = AXTreeReader.asAXValue(raw) {
+            var cfRange = CFRange()
+            if AXValueGetValue(axValue, .cfRange, &cfRange),
+               cfRange.location != kCFNotFound,
+               cfRange.location >= 0,
+               cfRange.length >= 0 {
+                range = EventStreamTextRange(location: cfRange.location, length: cfRange.length)
+            }
+        }
+        let rawText = AXTreeReader.copyString(el, kAXSelectedTextAttribute, access: access)
+        guard access.canRead else { return nil }
+        // 按完整 Character 截断，避免破坏 UTF-8 多字节或代理对组合字符。
+        let truncated = rawText.map { String($0.prefix(1000)) }.flatMap { $0.isEmpty ? nil : $0 }
+        let hasLength = (range?.length ?? 0) > 0
+        guard hasLength || truncated != nil else { return nil }
+        let target = element(attributes: attributes)
+        guard access.canRead else { return nil }
+        return EventStreamSelection(target: target, selectedText: truncated, selectedRange: range)
+    }
+
     static func clickedElement(at point: CGPoint, for app: EventStreamApp?, window: ObservedWindow?,
                                access: AccessibilityRead) -> EventStreamAXElement? {
         clickedElement(at: point, for: app, window: window, access: access,

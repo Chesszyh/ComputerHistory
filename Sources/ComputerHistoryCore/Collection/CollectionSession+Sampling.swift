@@ -111,6 +111,7 @@ extension CollectionSession {
             readFocused: { readFocusedText(context: context, access: access) },
             now: now
         )
+        sampleSelection(context: context, access: access, now: now)
         guard debugText, let app, let observation, canSampleContent(), access.canRead else { return nil }
         return (app, observation)
     }
@@ -433,6 +434,15 @@ extension CollectionSession {
                 let target = location.flatMap {
                     readers.clickedTarget($0, app, context?.observedWindow, access)
                 }
+                beginDragTracking(
+                    button: button,
+                    modifiers: modifiers,
+                    location: location,
+                    app: app,
+                    window: context?.window,
+                    element: target,
+                    at: now
+                )
                 if button == "left", target != nil {
                     noteInputActivity(in: context, at: now)
                 }
@@ -535,6 +545,7 @@ extension CollectionSession {
             modifiers: modifiers,
             target: readTarget()
         )
+        let dynamics = scrollDynamicsTracker.record(dx: deltaX, dy: deltaY, at: now)
         append(
             kind: .mouseScroll,
             at: now,
@@ -543,7 +554,8 @@ extension CollectionSession {
             mouse: mouse,
             keyboard: nil,
             selection: nil,
-            ax: nil
+            ax: nil,
+            dynamics: dynamics
         )
     }
 
@@ -574,7 +586,8 @@ extension CollectionSession {
             mouse: nil,
             keyboard: keyboard,
             selection: nil,
-            ax: nil
+            ax: nil,
+            dynamics: consumeKeyDynamics()
         )
     }
 
@@ -625,7 +638,8 @@ extension CollectionSession {
             mouse: nil,
             keyboard: keyboard,
             selection: nil,
-            ax: nil
+            ax: nil,
+            dynamics: consumeKeyDynamics()
         )
     }
 
@@ -800,7 +814,8 @@ extension CollectionSession {
             mouse: nil,
             keyboard: keyboard,
             selection: nil,
-            ax: nil
+            ax: nil,
+            dynamics: consumeKeyDynamics()
         )
         if written, let segment = currentSegmentID {
             textTracker.acknowledge(fragment, reference: "\(segment)#\(eventID)")

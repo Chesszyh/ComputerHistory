@@ -71,6 +71,17 @@ enum CollectCommand {
                             modifiers: ModifierNames.names(from: flags),
                             location: location
                         )
+                    case .mouseUp(let button, let flags, let location):
+                        session.recordMouseUp(button: button, flags: flags, location: location)
+                    case .mouseDragged(let button, let flags, let location, let tablet):
+                        session.recordMouseDragged(
+                            button: button,
+                            flags: flags,
+                            location: location,
+                            tablet: tablet
+                        )
+                    case .tablet(let sample):
+                        session.recordTablet(sample)
                     case .scroll(let dx, let dy, let flags, let location):
                         session.recordScroll(
                             deltaX: dx,
@@ -83,6 +94,7 @@ enum CollectCommand {
                             session.noteInputActivity()
                             break
                         }
+                        session.recordKeystrokeTiming()
                         // Shift/Option 可参与字符输入，只有操作组合键在此记录。
                         switch InputKey.action(for: keyCode, flags: flags) {
                         case .shortcut:

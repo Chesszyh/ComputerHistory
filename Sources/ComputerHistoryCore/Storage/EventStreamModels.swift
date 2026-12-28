@@ -27,6 +27,8 @@ public struct EventStreamRecord: Codable, Sendable {
     public var ax: EventStreamAXTree?
     public var diagnostic: EventStreamDiagnostic?
     public var activityWatch: ActivityWatchEvidence?
+    public var tablet: EventStreamTabletInteraction?
+    public var dynamics: EventStreamInputDynamics?
 
     public init(
         id: Int,
@@ -39,7 +41,9 @@ public struct EventStreamRecord: Codable, Sendable {
         selection: EventStreamSelection? = nil,
         ax: EventStreamAXTree? = nil,
         diagnostic: EventStreamDiagnostic? = nil,
-        activityWatch: ActivityWatchEvidence? = nil
+        activityWatch: ActivityWatchEvidence? = nil,
+        tablet: EventStreamTabletInteraction? = nil,
+        dynamics: EventStreamInputDynamics? = nil
     ) {
         self.id = id
         self.timestamp = timestamp
@@ -52,6 +56,8 @@ public struct EventStreamRecord: Codable, Sendable {
         self.ax = ax
         self.diagnostic = diagnostic
         self.activityWatch = activityWatch
+        self.tablet = tablet
+        self.dynamics = dynamics
     }
 }
 
@@ -73,6 +79,7 @@ public enum EventStreamEventKind: String, Codable, Sendable, CaseIterable {
     case keyboardSubmit = "keyboard.submit"
     case mouseScroll = "mouse.scroll"
     case debugError = "debug.error"
+    case tabletGesture = "tablet.gesture"
 
     /// 索引 8 的另一个 rawValue，官方在终端场景下使用。
     public static let terminalValueChangedRawValue = "terminal.value_changed"

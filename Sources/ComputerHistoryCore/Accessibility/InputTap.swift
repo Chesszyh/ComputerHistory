@@ -10,6 +10,9 @@ public enum InputEvent: Sendable {
     case leftMouseDown(clickCount: Int, flags: CGEventFlags, location: CGPoint)
     case rightMouseDown(clickCount: Int, flags: CGEventFlags, location: CGPoint)
     case otherMouseDown(clickCount: Int, flags: CGEventFlags, location: CGPoint)
+    case mouseUp(button: String, flags: CGEventFlags, location: CGPoint)
+    case mouseDragged(button: String, flags: CGEventFlags, location: CGPoint, tablet: TabletSample?)
+    case tablet(TabletSample)
     case keyDown(keyCode: UInt16, flags: CGEventFlags, isRepeat: Bool)
     case flagsChanged(flags: CGEventFlags)
     case scroll(deltaX: Double, deltaY: Double, flags: CGEventFlags, location: CGPoint)
@@ -62,6 +65,10 @@ public final class InputTap {
     private let system: System
     private var nextRecoveryAt = Date.distantPast
     private var pendingScroll = false
+    private var pendingDrag = false
+    private var pendingTabletPointer = false
+    private var lastDragDispatchAt = Date.distantPast
+    private var lastTabletDispatchAt = Date.distantPast
     private var deliveryGeneration: UInt64 = 0
     public private(set) var interruptionCount = 0
 
@@ -87,7 +94,8 @@ public final class InputTap {
         let kinds: [CGEventType] = [.keyDown, .keyUp, .flagsChanged, .mouseMoved,
             .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp,
             .otherMouseDown, .otherMouseUp, .scrollWheel,
-            .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+            .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+            .tabletPointer, .tabletProximity]
         let seconds = kinds.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min()
         return seconds.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
     }
@@ -171,7 +179,15 @@ public final class InputTap {
             (1 << CGEventType.leftMouseDown.rawValue) |
             (1 << CGEventType.rightMouseDown.rawValue) |
             (1 << CGEventType.otherMouseDown.rawValue) |
-            (1 << CGEventType.scrollWheel.rawValue)
+            (1 << CGEventType.leftMouseUp.rawValue) |
+            (1 << CGEventType.rightMouseUp.rawValue) |
+            (1 << CGEventType.otherMouseUp.rawValue) |
+            (1 << CGEventType.leftMouseDragged.rawValue) |
+            (1 << CGEventType.rightMouseDragged.rawValue) |
+            (1 << CGEventType.otherMouseDragged.rawValue) |
+            (1 << CGEventType.scrollWheel.rawValue) |
+            (1 << CGEventType.tabletPointer.rawValue) |
+            (1 << CGEventType.tabletProximity.rawValue)
 
         let canListenKeys = system.listensToKeys()
         if canListenKeys {
@@ -208,6 +224,8 @@ public final class InputTap {
     public func stop() {
         deliveryGeneration &+= 1
         pendingScroll = false
+        pendingDrag = false
+        pendingTabletPointer = false
         hasKeyListening = false
         if let source = runLoopSource, let loop = registeredLoop {
             CFRunLoopRemoveSource(loop, source, .commonModes)
@@ -240,7 +258,16 @@ public final class InputTap {
             let generation = deliveryGeneration
             CFRunLoopPerformBlock(CFRunLoopGetCurrent(), CFRunLoopMode.commonModes.rawValue) { [weak self] in
                 guard let self, self.deliveryGeneration == generation else { return }
-                if case .scroll = value { self.pendingScroll = false }
+                switch value {
+                case .scroll:
+                    self.pendingScroll = false
+                case .mouseDragged:
+                    self.pendingDrag = false
+                case .tablet(let sample) where sample.phase == "pointer":
+                    self.pendingTabletPointer = false
+                default:
+                    break
+                }
                 if targetPID > 0, self.system.frontmostPID() != targetPID { return }
                 self.handler(value)
             }
@@ -255,6 +282,37 @@ public final class InputTap {
         case .otherMouseDown:
             let clicks = Int(event.getIntegerValueField(.mouseEventClickState))
             send(.otherMouseDown(clickCount: clicks, flags: flags, location: event.location))
+        case .leftMouseUp:
+            send(.mouseUp(button: "left", flags: flags, location: event.location))
+        case .rightMouseUp:
+            send(.mouseUp(button: "right", flags: flags, location: event.location))
+        case .otherMouseUp:
+            send(.mouseUp(button: "middle", flags: flags, location: event.location))
+        case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+            let button = type == .leftMouseDragged ? "left" : (type == .rightMouseDragged ? "right" : "middle")
+            if deferred {
+                let now = Date()
+                // 高频拖拽采样按 50ms 合并，避免被动散热机型主循环被 60-240Hz 事件淹没。
+                guard !pendingDrag, now.timeIntervalSince(lastDragDispatchAt) >= 0.05 else { return }
+                pendingDrag = true
+                lastDragDispatchAt = now
+            }
+            let tablet = Self.extractTabletSample(from: event, type: type)
+            send(.mouseDragged(button: button, flags: flags, location: event.location, tablet: tablet))
+        case .tabletPointer:
+            if deferred {
+                let now = Date()
+                guard !pendingTabletPointer, now.timeIntervalSince(lastTabletDispatchAt) >= 0.25 else { return }
+                pendingTabletPointer = true
+                lastTabletDispatchAt = now
+            }
+            if let sample = Self.extractTabletSample(from: event, type: type) {
+                send(.tablet(sample))
+            }
+        case .tabletProximity:
+            if let sample = Self.extractTabletSample(from: event, type: type) {
+                send(.tablet(sample))
+            }
         case .keyDown:
             let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
             let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
@@ -275,6 +333,56 @@ public final class InputTap {
             handleDisabled(type: type)
         default:
             break
+        }
+    }
+
+    static func extractTabletSample(from event: CGEvent, type: CGEventType) -> TabletSample? {
+        if type == .tabletProximity {
+            let enter = event.getIntegerValueField(.tabletProximityEventEnterProximity) != 0
+            let pointer = pointerTypeName(event.getIntegerValueField(.tabletProximityEventPointerType))
+            let deviceID = Int(event.getIntegerValueField(.tabletProximityEventDeviceID))
+            return TabletSample(
+                phase: enter ? "proximity_enter" : "proximity_leave",
+                pointerType: pointer,
+                deviceID: deviceID > 0 ? deviceID : nil,
+                location: event.location,
+                flags: event.flags
+            )
+        }
+        let isMouseDrag = type == .leftMouseDragged || type == .rightMouseDragged || type == .otherMouseDragged
+        if isMouseDrag {
+            let subtype = event.getIntegerValueField(.mouseEventSubtype)
+            // 仅在事件明确携带 tablet point (1) 子类型时提取数位板压感与倾斜。
+            guard subtype == 1 else { return nil }
+        } else if type != .tabletPointer {
+            return nil
+        }
+        let pressure = event.getDoubleValueField(.tabletEventPointPressure)
+        let tiltX = event.getDoubleValueField(.tabletEventTiltX)
+        let tiltY = event.getDoubleValueField(.tabletEventTiltY)
+        let rotation = event.getDoubleValueField(.tabletEventRotation)
+        let buttons = Int(event.getIntegerValueField(.tabletEventPointButtons))
+        let deviceID = Int(event.getIntegerValueField(.tabletEventDeviceID))
+        return TabletSample(
+            phase: isMouseDrag ? "stroke" : "pointer",
+            pointerType: nil,
+            pressure: pressure.isFinite ? pressure : nil,
+            tiltX: tiltX.isFinite ? tiltX : nil,
+            tiltY: tiltY.isFinite ? tiltY : nil,
+            rotation: rotation.isFinite ? rotation : nil,
+            buttons: buttons != 0 ? buttons : nil,
+            deviceID: deviceID > 0 ? deviceID : nil,
+            location: event.location,
+            flags: event.flags
+        )
+    }
+
+    private static func pointerTypeName(_ raw: Int64) -> String {
+        switch raw {
+        case 1: return "pen"
+        case 2: return "cursor"
+        case 3: return "eraser"
+        default: return "unknown"
         }
     }
 }

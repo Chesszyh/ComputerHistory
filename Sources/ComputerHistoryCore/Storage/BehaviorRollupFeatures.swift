@@ -100,7 +100,8 @@ extension BehaviorRollup {
     }
 
     private static let interactions: Set<EventStreamEventKind> = [
-        .mouseClick, .mouseContextMenu, .mouseScroll, .mouseDrag, .keyboardShortcut, .keyboardSubmit
+        .mouseClick, .mouseContextMenu, .mouseScroll, .mouseDrag,
+        .keyboardShortcut, .keyboardSubmit, .tabletGesture,
     ]
 
     private struct Row {

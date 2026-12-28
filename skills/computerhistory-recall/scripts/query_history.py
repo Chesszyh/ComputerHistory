@@ -692,6 +692,7 @@ class History:
                             for element in selected:
                                 fields("selection.item", element, element_keys)
                         fields("activityWatch", event.get("activityWatch"), ("status", "windowBucket", "afkBucket"))
+                        fields("tablet", event.get("tablet"), ("phase", "pointerType", "gestureKind"))
                         yield self.record(path, string(event.get("kind")) or "unknown", when,
                                           "\n".join(parts), dict.fromkeys(apps), id=event.get("id"),
                                           line=number, segment=segment.name, window_title=window.get("title"),

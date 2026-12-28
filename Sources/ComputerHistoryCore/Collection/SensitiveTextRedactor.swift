@@ -157,6 +157,10 @@ public struct SensitiveTextRedactor: @unchecked Sendable {
             selection.selectedItems = selection.selectedItems.map(redactElement)
             copy.selection = selection
         }
+        if var tablet = copy.tablet {
+            tablet.target = tablet.target.map(redactElement)
+            copy.tablet = tablet
+        }
         if var ax = copy.ax, let cleaned = redact(ax.text) {
             ax.text = cleaned
             copy.ax = ax
