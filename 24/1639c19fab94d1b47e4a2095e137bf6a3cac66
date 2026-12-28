@@ -1,0 +1,22 @@
+CHANGELOG.md
+  h_a0b60935de1168 5-6
+CHANGELOG.zh.md
+  h_a0b60935de1168 5-6
+Sources/ComputerHistoryCore/Collection/AppVersion.swift
+  h_a0b60935de1168 18
+VERSION
+  h_a0b60935de1168 1
+packaging/homebrew/computer-history.rb
+  h_a0b60935de1168 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "241639c19fab94d1b47e4a2095e137bf6a3cac66",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
