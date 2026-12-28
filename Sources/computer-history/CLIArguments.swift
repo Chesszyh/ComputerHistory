@@ -186,7 +186,8 @@ func printUsage() {
       computer-history --check              检查权限与落盘目录
       computer-history --status             查看长期运行状态
       computer-history --stop               停止后台采集并等待当前段封口
-      computer-history --schema-version     打印事件种类
+      computer-history --version            显示版本与构建信息
+      computer-history --schema-version     打印事件种类清单（非版本号）
       computer-history --help               显示本帮助
 
     选项：

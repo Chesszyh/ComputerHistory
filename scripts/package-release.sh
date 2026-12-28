@@ -56,8 +56,10 @@ cp docs/distribution.md "$stage/$name/README.md"
 smoke_root="$stage/smoke-root"
 mkdir -p "$smoke_root"
 "$stage/$name/computer-history" --help >/dev/null
+"$stage/$name/computer-history" --version | grep -q "$version"
+"$stage/$name/ComputerHistory.app/Contents/MacOS/computer-history" --version | grep -q "$version"
 "$stage/$name/computer-history" --schema-version >/dev/null
-"$stage/$name/computer-history" diagnose --redact --out "$smoke_root" >/dev/null
+"$stage/$name/computer-history" diagnose --redact --out "$smoke_root" | grep -q "$version"
 if [[ -n "${NOTARY_PROFILE:-}" ]]; then
     ditto -c -k --keepParent "$stage/$name/ComputerHistory.app" "$stage/notarize.zip"
     xcrun notarytool submit "$stage/notarize.zip" --keychain-profile "$NOTARY_PROFILE" --wait

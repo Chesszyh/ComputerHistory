@@ -213,6 +213,7 @@ public enum DiagnosticReport {
 
         var lines: [String] = [
             "# ComputerHistory 脱敏诊断摘要",
+            "版本：\(AppVersion.diagnosticDescription)",
             "生成时间：\(DiagnosticEntry.minuteStamp(from: now))",
             "系统：\(osVersion) (\(architecture))",
             "电源与散热：\(resource.summary)",

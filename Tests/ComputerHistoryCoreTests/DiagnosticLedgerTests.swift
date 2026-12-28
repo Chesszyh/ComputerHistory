@@ -33,6 +33,7 @@ final class DiagnosticLedgerTests: XCTestCase {
         DiagnosticLedger.append(waypoint: .ocrTimeout, receipt: .failed, root: root)
 
         let report = DiagnosticReport.render(root: root)
+        XCTAssertTrue(report.contains("版本：\(AppVersion.version)"))
         XCTAssertTrue(report.contains("collector_start ✓"))
         XCTAssertTrue(report.contains("ocr_timeout !"))
         XCTAssertFalse(report.contains("TOP_SECRET_WINDOW_TITLE"))

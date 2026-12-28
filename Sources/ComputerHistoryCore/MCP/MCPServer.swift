@@ -12,7 +12,7 @@ public final class MCPServer: Sendable {
     public let root: URL
     public let serverVersion: String
 
-    public init(root: URL, serverVersion: String = "0.8.0") {
+    public init(root: URL, serverVersion: String = AppVersion.version) {
         self.root = root
         self.serverVersion = serverVersion
     }

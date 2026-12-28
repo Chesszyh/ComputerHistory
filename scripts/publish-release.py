@@ -4,9 +4,11 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import plistlib
 import re
 import subprocess
 import tarfile
+import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 REQUIRED_JOBS = {'Core (debug)', 'Core (release)', 'Native panels (all)'}
@@ -42,6 +44,28 @@ def release_notes(version):
     return '\n\n---\n\n'.join(sections) + '\n'
 
 
+def verify_bundle_metadata(plist_path, version):
+    info = plistlib.loads(plist_path.read_bytes())
+    short_version = info.get('CFBundleShortVersionString')
+    if short_version != version:
+        raise ValueError(f'Info.plist CFBundleShortVersionString ({short_version}) does not match VERSION ({version})')
+    build_version = info.get('CFBundleVersion')
+    if not isinstance(build_version, str) or not re.fullmatch(r'\d+(?:\.\d+){0,2}', build_version):
+        raise ValueError(f'Info.plist CFBundleVersion must be dot-separated integers, got {build_version!r}')
+
+
+def verify_cli_outputs(cli_path, app_cli_path, version):
+    subprocess.run([str(cli_path), '--help'], check=True, stdout=subprocess.DEVNULL)
+    for target in (cli_path, app_cli_path):
+        reported = command(str(target), '--version')
+        if version not in reported:
+            raise ValueError(f'{target.name} --version output did not include {version}: {reported}')
+    with tempfile.TemporaryDirectory() as smoke_root:
+        diagnosis = command(str(cli_path), 'diagnose', '--redact', '--out', smoke_root)
+        if version not in diagnosis:
+            raise ValueError(f'diagnose --redact output did not include {version}')
+
+
 def verify_package(archive, output, version):
     name = f'ComputerHistory-v{version}-macos-arm64'
     expected = {f'{name}/{item}' for item in ['computer-history', 'computer-history-menubar', 'computer-history-credentials', 'LICENSE', 'README.md', 'manage-install.py']}
@@ -75,7 +99,12 @@ def verify_package(archive, output, version):
     if (output / name / 'computer-history-credentials').read_bytes() != (output / name / 'ComputerHistory.app/Contents/MacOS/computer-history-credentials').read_bytes():
         raise ValueError('Command-line and app copies must use the same credential helper')
     subprocess.run(['codesign', '--verify', '--deep', '--strict', str(output / name / 'ComputerHistory.app')], check=True)
-    subprocess.run([str(output / name / 'computer-history'), '--help'], check=True, stdout=subprocess.DEVNULL)
+    verify_bundle_metadata(output / name / 'ComputerHistory.app/Contents/Info.plist', version)
+    verify_cli_outputs(
+        output / name / 'computer-history',
+        output / name / 'ComputerHistory.app/Contents/MacOS/computer-history',
+        version,
+    )
 
 
 def main():

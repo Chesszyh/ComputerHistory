@@ -83,51 +83,54 @@ struct SettingsWindowView: View {
     }
 
     private var sidebar: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(Self.groups) { group in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(group.title)
-                            .font(DesignTokens.Typography.captionSemibold)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.bottom, 2)
-
-                        ForEach(group.tabs, id: \.tab) { entry in
-                            let selected = model.settingsTab == entry.tab
-                            Button {
-                                selectTab(entry.tab)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: entry.icon)
-                                        .font(DesignTokens.Typography.footnoteMedium)
-                                        .frame(width: 15)
-                                    Text(entry.label)
-                                        .font(DesignTokens.Typography.footnoteMedium)
-                                    Spacer()
-                                    if model.hasUnsavedChanges(in: entry.tab) {
-                                        Circle()
-                                            .fill(Color.orange)
-                                            .frame(width: 5, height: 5)
-                                    }
-                                }
-                                .foregroundStyle(selected ? Color.accentColor : .primary)
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(Self.groups) { group in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(group.title)
+                                .font(DesignTokens.Typography.captionSemibold)
+                                .foregroundStyle(.secondary)
                                 .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(
-                                    RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
-                                        .fill(selected ? Color.accentColor.opacity(0.14) : Color.clear)
-                                )
-                                .contentShape(Rectangle())
+                                .padding(.bottom, 2)
+                            ForEach(group.tabs, id: \.tab) { entry in
+                                let selected = model.settingsTab == entry.tab
+                                Button {
+                                    selectTab(entry.tab)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: entry.icon)
+                                            .font(DesignTokens.Typography.footnoteMedium)
+                                            .frame(width: 15)
+                                        Text(entry.label)
+                                            .font(DesignTokens.Typography.footnoteMedium)
+                                        Spacer()
+                                        if model.hasUnsavedChanges(in: entry.tab) {
+                                            Circle()
+                                                .fill(Color.orange)
+                                                .frame(width: 5, height: 5)
+                                        }
+                                    }
+                                    .foregroundStyle(selected ? Color.accentColor : .primary)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
+                                            .fill(selected ? Color.accentColor.opacity(0.14) : Color.clear)
+                                    )
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("settings-sidebar-\(entry.tab)")
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("settings-sidebar-\(entry.tab)")
                         }
                     }
                 }
+                .padding(10)
             }
-            .padding(10)
+            Divider().opacity(0.4)
+            AppVersionLabel(style: .sidebar)
         }
     }
 

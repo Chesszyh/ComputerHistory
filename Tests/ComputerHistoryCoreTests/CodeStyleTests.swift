@@ -1,3 +1,4 @@
+import ComputerHistoryCore
 import Foundation
 import XCTest
 
@@ -137,5 +138,12 @@ final class CodeStyleTests: XCTestCase {
             violations.isEmpty,
             "菜单栏视图应复用 DesignTokens.Typography，避免裸写 .font(.system(...))：\(violations.joined(separator: ", "))"
         )
+    }
+
+    func testAppVersionFallbackMatchesVersionFile() throws {
+        let versionURL = repoRoot.appendingPathComponent("VERSION")
+        let version = try String(contentsOf: versionURL, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        XCTAssertEqual(AppVersion.fallbackVersion, version)
     }
 }

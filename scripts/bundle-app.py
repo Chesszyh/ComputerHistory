@@ -1,14 +1,47 @@
 #!/usr/bin/env python3
 """Build a signed macOS app from already-built executables."""
 import argparse
+from datetime import datetime, timezone
 from pathlib import Path
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 
 PROGRAMS = {'computer-history': 'cli', 'computer-history-menubar': 'menubar', 'computer-history-credentials': 'credentials'}
 APP_ID = 'xyz.chesszyh.computer-history.menubar'
+
+
+def _git_output(root, *args):
+    try:
+        return subprocess.check_output(['git', *args], cwd=root, text=True, stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ''
+
+
+def build_metadata(root):
+    version = (root / 'VERSION').read_text().strip()
+    date_prefix = datetime.now(timezone.utc).strftime('%Y%m%d')
+    env_run = os.environ.get('GITHUB_RUN_NUMBER', '').strip()
+    if env_run.isdigit():
+        sequence = env_run
+    else:
+        count = _git_output(root, 'rev-list', '--count', 'HEAD')
+        sequence = count if count.isdigit() else '1'
+    metadata = {
+        'CFBundleShortVersionString': version,
+        'CFBundleVersion': f'{date_prefix}.{sequence}',
+    }
+    env_sha = os.environ.get('GITHUB_SHA', '').strip().lower()
+    if re.fullmatch(r'[0-9a-f]{7,40}', env_sha):
+        commit = env_sha[:7]
+    else:
+        candidate = _git_output(root, 'rev-parse', '--short=7', 'HEAD').lower()
+        commit = candidate if re.fullmatch(r'[0-9a-f]{7,40}', candidate) else ''
+    if commit:
+        metadata['CUHGitCommit'] = commit
+    return metadata
 
 
 def sign(path, identifier):
@@ -33,12 +66,17 @@ def bundle(bin_dir, output):
     for name, suffix in PROGRAMS.items():
         shutil.copy2(bin_dir / name, binary / name)
         sign(binary / name, 'xyz.chesszyh.computer-history.' + suffix)
-    info = {'CFBundleExecutable': 'computer-history-menubar', 'CFBundleIdentifier': APP_ID,
-            'CFBundleName': 'ComputerHistory', 'CFBundleDisplayName': 'ComputerHistory',
-            'CFBundlePackageType': 'APPL', 'CFBundleVersion': (root / 'VERSION').read_text().strip(),
-            'CFBundleShortVersionString': (root / 'VERSION').read_text().strip(),
-            'LSMinimumSystemVersion': '13.0', 'LSUIElement': True,
-            'NSHighResolutionCapable': True}
+    info = {
+        'CFBundleExecutable': 'computer-history-menubar',
+        'CFBundleIdentifier': APP_ID,
+        'CFBundleName': 'ComputerHistory',
+        'CFBundleDisplayName': 'ComputerHistory',
+        'CFBundlePackageType': 'APPL',
+        'LSMinimumSystemVersion': '13.0',
+        'LSUIElement': True,
+        'NSHighResolutionCapable': True,
+    }
+    info.update(build_metadata(root))
     (output / 'Contents/Info.plist').write_bytes(plistlib.dumps(info))
     shutil.copy2(root / 'LICENSE', resources / 'LICENSE')
     shutil.copy2(root / 'docs/distribution.md', resources / 'README.md')

@@ -4,7 +4,10 @@ import contextlib
 import hashlib
 import importlib.util
 import io
+import os
 from pathlib import Path
+import plistlib
+import re
 import tarfile
 import tempfile
 import unittest
@@ -20,6 +23,7 @@ def load(name):
 
 
 release = load('publish-release')
+bundle_app = load('bundle-app')
 integration = load('test-integration')
 
 
@@ -142,6 +146,54 @@ class BuildToolsTests(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('CODESIGN_IDENTITY', result.stderr)
+
+    def test_app_version_single_source_and_mcp_default(self):
+        root = Path(__file__).resolve().parent.parent
+        version = (root / 'VERSION').read_text().strip()
+        app_version_swift = (root / 'Sources/ComputerHistoryCore/Collection/AppVersion.swift').read_text()
+        match = re.search(r'public static let fallbackVersion = "([^"]+)"', app_version_swift)
+        self.assertIsNotNone(match)
+        self.assertEqual(match[1], version)
+        mcp_swift = (root / 'Sources/ComputerHistoryCore/MCP/MCPServer.swift').read_text()
+        self.assertIn('serverVersion: String = AppVersion.version', mcp_swift)
+
+    def test_bundle_metadata_separates_version_build_and_commit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'VERSION').write_text('0.9.1\n')
+            env = {'GITHUB_RUN_NUMBER': '42', 'GITHUB_SHA': 'abcdef0123456789'}
+            with patch.dict(os.environ, env, clear=False):
+                meta = bundle_app.build_metadata(root)
+            self.assertEqual(meta['CFBundleShortVersionString'], '0.9.1')
+            self.assertRegex(meta['CFBundleVersion'], r'^\d{8}\.42$')
+            self.assertEqual(meta['CUHGitCommit'], 'abcdef0')
+
+    def test_verify_bundle_metadata_and_cli_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            plist = root / 'Info.plist'
+            plist.write_bytes(plistlib.dumps({
+                'CFBundleShortVersionString': '1.2.3',
+                'CFBundleVersion': '20261228.5',
+            }))
+            release.verify_bundle_metadata(plist, '1.2.3')
+            with self.assertRaisesRegex(ValueError, 'CFBundleShortVersionString'):
+                release.verify_bundle_metadata(plist, '1.2.4')
+            plist.write_bytes(plistlib.dumps({
+                'CFBundleShortVersionString': '1.2.3',
+                'CFBundleVersion': '1.2.3-beta.1',
+            }))
+            with self.assertRaisesRegex(ValueError, 'dot-separated integers'):
+                release.verify_bundle_metadata(plist, '1.2.3')
+
+            cli = root / 'computer-history'
+            app_cli = root / 'app-computer-history'
+            for path in (cli, app_cli):
+                path.write_text('#!/bin/sh\necho "computer-history 1.2.3 (build 20261228.5, abcdef0)"\n')
+                path.chmod(0o755)
+            release.verify_cli_outputs(cli, app_cli, '1.2.3')
+            with self.assertRaisesRegex(ValueError, 'did not include 1.2.4'):
+                release.verify_cli_outputs(cli, app_cli, '1.2.4')
 
 
 if __name__ == '__main__':

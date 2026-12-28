@@ -1,6 +1,40 @@
 import ComputerHistoryCore
 import SwiftUI
 
+// MARK: - 应用版本标识
+
+/// 在运行状态浮层与设置侧边栏展示只读版本信息，悬浮显示完整构建号与提交哈希。
+struct AppVersionLabel: View {
+    enum Style {
+        case compact
+        case sidebar
+    }
+
+    let style: Style
+
+    var body: some View {
+        switch style {
+        case .compact:
+            Text(AppVersion.shortDisplay)
+                .font(DesignTokens.Typography.caption)
+                .foregroundStyle(.tertiary)
+                .help(AppVersion.detailDisplay)
+                .accessibilityIdentifier("app-version-compact")
+        case .sidebar:
+            Text(AppVersion.compactDisplay)
+                .font(DesignTokens.Typography.caption)
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(AppVersion.detailDisplay)
+                .accessibilityIdentifier("app-version-sidebar")
+        }
+    }
+}
+
 // MARK: - 运行状态弹出层
 
 /// 顶栏状态胶囊弹出的固定高度运行状态浮层；展开治理与危险清理操作均位于独立设置页。
@@ -28,6 +62,7 @@ struct RuntimeStatusPopover: View {
         HStack(spacing: DesignTokens.Spacing.sm) {
             Text("运行状态")
                 .font(DesignTokens.Typography.headline)
+            AppVersionLabel(style: .compact)
             Spacer()
             HStack(spacing: DesignTokens.Spacing.xs) {
                 Circle()

@@ -10,6 +10,9 @@ if cli.isEmpty || cli.has("--help") || cli.has("-h") {
     printUsage()
     exit(0)
 }
+if cli.has("--version") {
+    MaintenanceCommands.runVersion()
+}
 
 let inheritedLogFlags = [
     STDOUT_FILENO: "--internal-log-stdout",

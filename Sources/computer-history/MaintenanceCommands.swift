@@ -40,6 +40,11 @@ enum MaintenanceCommands {
         }
     }
 
+    static func runVersion() -> Never {
+        print(AppVersion.cliDescription)
+        exit(0)
+    }
+
     static func runSchemaVersion() -> Never {
         for kind in EventStreamEventKind.allCases {
             print(kind.rawValue)
