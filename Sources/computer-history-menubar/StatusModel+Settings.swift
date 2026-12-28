@@ -17,7 +17,11 @@ extension StatusModel {
         case .collector:
             return collectorConfigurationLoaded && collectorDraft != savedCollectorDraft
         case .backup:
-            return backupLoaded && (backupEnabled != savedBackupEnabled || backupRepository != savedBackupRepository)
+            return backupLoaded && (
+                backupEnabled != savedBackupEnabled
+                    || backupRepository != savedBackupRepository
+                    || backupFrequency != savedBackupFrequency
+            )
         case .model, .routing, .privacy, .access:
             return false
         }

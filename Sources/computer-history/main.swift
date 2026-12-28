@@ -98,6 +98,9 @@ if cli.has("report") || cli.has("export") {
 if cli.has("backup") {
     MaintenanceCommands.runBackup(cli: cli)
 }
+if cli.firstCommand == "prune" {
+    MaintenanceCommands.runPrune(cli: cli)
+}
 if cli.has("narrative") {
     SummaryCommands.runNarrative(cli: cli)
 }

@@ -89,7 +89,26 @@ enum MaintenanceCommands {
         let seg = root.appendingPathComponent("segments")
         let cfg = loadConfigOrExit(root: root)
         print("落盘目录：\(seg.path)")
-        print("保留策略：总量 \(cfg.retention.maxTotalBytes / 1_048_576) MB，最长 \(cfg.retention.maxAgeDays) 天")
+        var retentionParts = [
+            "原始段总量 \(cfg.retention.maxTotalBytes / 1_048_576) MB",
+            "最长 \(cfg.retention.maxAgeDays) 天",
+        ]
+        if cfg.retention.requestsMaxAgeDays > 0 {
+            retentionParts.append("请求 \(cfg.retention.requestsMaxAgeDays) 天")
+        }
+        if cfg.retention.requestsMaxTotalBytes > 0 {
+            retentionParts.append("请求上限 \(cfg.retention.requestsMaxTotalBytes / 1_048_576) MB")
+        }
+        if cfg.retention.memoriesMaxAgeDays > 0 {
+            retentionParts.append("记忆 \(cfg.retention.memoriesMaxAgeDays) 天")
+        }
+        if cfg.retention.reportsMaxAgeDays > 0 {
+            retentionParts.append("报告 \(cfg.retention.reportsMaxAgeDays) 天")
+        }
+        if cfg.retention.behaviorRollupMaxAgeDays > 0 {
+            retentionParts.append("归档 \(cfg.retention.behaviorRollupMaxAgeDays) 天")
+        }
+        print("保留策略：" + retentionParts.joined(separator: "，"))
         print("屏蔽应用：\(cfg.policy.blocklist.count) 项")
 
         let data = CollectorStatus.read(root: root).data
@@ -164,12 +183,37 @@ enum MaintenanceCommands {
                 print("GitHub 备份已关闭。")
                 exit(0)
             }
+            let parsedFrequency: BackupSettings.Frequency?
+            if let rawFrequency = cli.value(of: "--frequency") {
+                guard let freq = BackupSettings.Frequency(rawValue: rawFrequency) else {
+                    throw ReportError.invalid("--frequency 只支持 hourly、6h、daily、weekly 或 manual。")
+                }
+                parsedFrequency = freq
+            } else {
+                parsedFrequency = nil
+            }
             if let repository = cli.value(of: "--repository") {
-                try BackupSettings(repository: repository).save(root: root)
-                print("已启用 GitHub 私有备份：\(repository)。")
+                let frequency = try parsedFrequency ?? BackupSettings.load(root: root)?.frequency ?? .daily
+                try BackupSettings(repository: repository, frequency: frequency).save(root: root)
+                print("已启用 GitHub 私有备份：\(repository)（频率：\(frequency.label)）。")
                 exit(0)
             }
-            let status = try GitHubBackup(root: root).sync(automatic: cli.has("--automatic"))
+            if let parsedFrequency {
+                guard var settings = try BackupSettings.load(root: root) else {
+                    throw ReportError.invalid("请先通过 --repository 配置 GitHub 私有备份仓库。")
+                }
+                settings.frequency = parsedFrequency
+                try settings.save(root: root)
+                print("已更新 GitHub 备份频率为：\(parsedFrequency.label)。")
+                exit(0)
+            }
+            if cli.has("--automatic") && cli.has("--prune-removed") {
+                throw ReportError.invalid("--prune-removed 只能手动执行，不能与 --automatic 同时使用。")
+            }
+            let status = try GitHubBackup(root: root).sync(
+                automatic: cli.has("--automatic"),
+                pruneRemovedArchives: cli.has("--prune-removed")
+            )
             if let commit = status.commit {
                 print("备份远端已确认：\(commit)")
             } else {
@@ -180,6 +224,38 @@ enum MaintenanceCommands {
             warn(String(describing: error))
             exit(1)
         }
+    }
+
+    static func runPrune(cli: CLIArguments) -> Never {
+        let root = cli.outputRoot()
+        guard let lock = ProcessLock(url: GenerationLock.lockURL("prune", root: root)) else {
+            print("已有数据清理任务正在运行，本次跳过。")
+            exit(0)
+        }
+        defer { lock.release() }
+        let cfg = loadConfigOrExit(root: root)
+        let collectorRunning = CollectorProcessLease.runningIdentity(root: root) != nil
+        let report: DataRetentionReport
+        if collectorRunning {
+            report = DataRetentionPruner.pruneDerived(rootDirectory: root, retention: cfg.retention)
+        } else {
+            report = DataRetentionPruner.pruneAll(rootDirectory: root, retention: cfg.retention)
+        }
+        let segSummary = collectorRunning
+            ? "原始段由运行中采集器管理"
+            : "原始段 \(report.segments.removedSegments)（释放 \(report.segments.freedBytes / 1_048_576) MiB）"
+        print(
+            "保留清理完成：\(segSummary)、"
+                + "请求 \(report.removedRequests)（释放 \(report.freedRequestBytes / 1_048_576) MiB，"
+                + "当月保护 \(report.protectedCurrentMonthRequests)）、"
+                + "记忆 \(report.removedMemories)、报告/导出 \(report.removedReports)、"
+                + "行为归档行 \(report.removedRollupLines)。"
+        )
+        if !report.failures.isEmpty {
+            for failure in report.failures { warn(failure) }
+            exit(1)
+        }
+        exit(0)
     }
 
     static func runStop(cli: CLIArguments) -> Never {
@@ -370,6 +446,9 @@ enum MaintenanceCommands {
                 + "请求 \(report.requestsRemoved)、报告 \(report.reportsRemoved)、"
                 + "跳过活动段 \(report.skippedActiveSegments)。"
         )
+        if let warning = report.remoteBackupWarning {
+            warn(warning)
+        }
         if !report.failures.isEmpty {
             for failure in report.failures { warn(failure) }
             exit(1)

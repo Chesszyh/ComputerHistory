@@ -174,6 +174,8 @@ enum SuperviseCommand {
         var runningBackground: (child: CollectorSupervisor.Child, label: String)?
         var rollup: BehaviorRollup
         var runningRollup: CollectorSupervisor.Child?
+        var nextRetentionPrune = Date().addingTimeInterval(60)
+        var runningPrune: CollectorSupervisor.Child?
         var observedSegments: Set<String>
         var lastConsolidationDay: String?
         var cachedPace: SamplingPace = SamplingPace.current()
@@ -241,7 +243,12 @@ enum SuperviseCommand {
 
     private static func finishSupervisor(code: Int32, ctx: LoopContext, state: LoopState) -> Never {
         state.child?.requestStop()
-        let workers = [state.running?.child, state.runningBackground?.child, state.runningRollup].compactMap { $0 }
+        let workers = [
+            state.running?.child,
+            state.runningBackground?.child,
+            state.runningRollup,
+            state.runningPrune,
+        ].compactMap { $0 }
         for worker in workers { worker.requestStop() }
         var status = code
         if let child = state.child { status = CollectorSupervisor.runToCompletion(pid: child.pid) }
@@ -333,6 +340,15 @@ enum SuperviseCommand {
             )
             state.runningRollup = nil
         }
+
+        if let current = state.runningPrune, let code = CollectorSupervisor.reap(current.pid) {
+            print(
+                code == 0
+                    ? "维护任务完成：保留策略清理"
+                    : "维护任务失败：保留策略清理（退出码 \(code)），请检查日志。"
+            )
+            state.runningPrune = nil
+        }
     }
 
     private static func dispatchPendingTasks(ctx: LoopContext, state: inout LoopState) {
@@ -364,6 +380,11 @@ enum SuperviseCommand {
         }
         let pace = state.cachedPace
         let manual = control.flushRequested
+        if state.runningPrune == nil, !pace.deferBackgroundWork, now >= state.nextRetentionPrune {
+            state.nextRetentionPrune = now.addingTimeInterval(3_600)
+            state.runningPrune = ctx.spawn(["prune", "--out", ctx.root.path])
+            if state.runningPrune != nil { print("维护任务启动：保留策略清理") }
+        }
         refreshSegmentsAndRollup(ctx: ctx, state: &state, now: now, pace: pace, manual: manual)
 
         let canScheduleBackground = !pace.deferBackgroundWork || state.backgroundRequested

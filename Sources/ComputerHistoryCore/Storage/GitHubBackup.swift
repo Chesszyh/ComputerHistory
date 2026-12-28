@@ -1,14 +1,70 @@
 import Darwin
 import Foundation
 
-/// GitHub 私有仓库备份开关与目标仓库标识（`backup.json`）。
+/// GitHub 私有仓库备份开关、频率与目标仓库标识（`backup.json`）。
 public struct BackupSettings: Codable, Sendable {
+    public enum Frequency: String, Codable, CaseIterable, Sendable, Equatable {
+        case hourly = "hourly"
+        case everySixHours = "6h"
+        case daily = "daily"
+        case weekly = "weekly"
+        case manual = "manual"
+
+        public var label: String {
+            switch self {
+            case .hourly: return "每小时"
+            case .everySixHours: return "每 6 小时"
+            case .daily: return "每天"
+            case .weekly: return "每周"
+            case .manual: return "仅手动"
+            }
+        }
+    }
+
     public var repository: String
     public var enabled: Bool
+    public var frequency: Frequency
 
-    public init(repository: String, enabled: Bool = true) {
+    public init(repository: String, enabled: Bool = true, frequency: Frequency = .daily) {
         self.repository = repository
         self.enabled = enabled
+        self.frequency = frequency
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case repository, enabled, frequency
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        repository = try values.decode(String.self, forKey: .repository)
+        enabled = try values.decode(Bool.self, forKey: .enabled)
+        frequency = try values.decodeIfPresent(Frequency.self, forKey: .frequency) ?? .daily
+    }
+
+    /// 判断自动备份是否因未到下一周期而应跳过（换仓库或上次失败时由调用方绕过）。
+    public func shouldSkipAutomaticSync(
+        lastSuccess: Date?,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Bool {
+        if frequency == .manual { return true }
+        guard let lastSuccess else { return false }
+        switch frequency {
+        case .manual:
+            return true
+        case .hourly:
+            return now.timeIntervalSince(lastSuccess) < 3_600
+        case .everySixHours:
+            return now.timeIntervalSince(lastSuccess) < 6 * 3_600
+        case .daily:
+            return calendar.isDate(lastSuccess, inSameDayAs: now)
+        case .weekly:
+            var weeklyCalendar = Calendar(identifier: .gregorian)
+            weeklyCalendar.timeZone = calendar.timeZone
+            weeklyCalendar.firstWeekday = 2
+            return weeklyCalendar.isDate(lastSuccess, equalTo: now, toGranularity: .weekOfYear)
+        }
     }
 
     public func validate() throws {
@@ -160,7 +216,11 @@ public struct GitHubBackup {
     }
 
     @discardableResult
-    public func sync(automatic: Bool = false, now: Date = Date()) throws -> BackupStatus {
+    public func sync(
+        automatic: Bool = false,
+        now: Date = Date(),
+        pruneRemovedArchives: Bool = false
+    ) throws -> BackupStatus {
         guard let settings = try BackupSettings.load(root: root), settings.enabled else {
             if automatic { return BackupStatus.load(root: root) }
             throw ReportError.invalid("请先设置 GitHub 私有备份仓库并启用备份。")
@@ -171,12 +231,15 @@ public struct GitHubBackup {
         defer { lock.release() }
 
         var status = BackupStatus.load(root: root)
-        if automatic,
-           status.repository == settings.repository,
-           status.error == nil,
-           let last = status.lastSuccess,
-           Calendar.current.isDate(last, inSameDayAs: now) {
-            return status
+        if automatic {
+            if settings.frequency == .manual {
+                return status
+            }
+            if status.repository == settings.repository,
+               status.error == nil,
+               settings.shouldSkipAutomaticSync(lastSuccess: status.lastSuccess, now: now) {
+                return status
+            }
         }
 
         do {
@@ -210,46 +273,19 @@ public struct GitHubBackup {
                 try LocalCommand.run("git", ["merge", "--ff-only", "origin/\(branch)"], directory: checkout)
             }
 
-            let source = root.appendingPathComponent("exports")
-            let destination = checkout.appendingPathComponent("archive")
-            for folder in ["activities", "daily", "weekly"] {
-                let dir = source.appendingPathComponent(folder)
-                guard FileManager.default.fileExists(atPath: dir.path) else { continue }
-                let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
-                for file in files where file.pathExtension == "md" {
-                    let target = destination.appendingPathComponent(folder).appendingPathComponent(file.lastPathComponent)
-                    try ActivityExport.write(String(contentsOf: file, encoding: .utf8), to: target)
-                }
-            }
-            guard FileManager.default.fileExists(atPath: destination.path) else {
-                throw ReportError.invalid("尚无可备份的文本，请先生成记忆。")
-            }
-
-            let addTargets = ["add", "--", "archive/activities", "archive/daily", "archive/weekly"].filter { item in
-                !item.hasPrefix("archive/") || FileManager.default.fileExists(atPath: checkout.appendingPathComponent(item).path)
-            }
-            try LocalCommand.run("git", addTargets, directory: checkout)
-            let staged = try LocalCommand.run("git", ["diff", "--cached", "--name-only"], directory: checkout)
-            if !staged.isEmpty {
-                guard staged.split(separator: "\n").allSatisfy({ $0.hasPrefix("archive/") }) else {
-                    throw ReportError.invalid("备份目录存在其他已暂存文件，请先检查 \(checkout.path)。")
-                }
-                let commitArgs = [
-                    "-c", "user.name=ComputerHistory",
-                    "-c", "user.email=computer-history@users.noreply.github.com",
-                    "commit", "-m", "Archive activity summaries",
-                ]
-                try LocalCommand.run("git", commitArgs, directory: checkout)
-            }
-
-            let pushArgs = credentialArgs + ["-c", "push.followTags=false", "push", "origin", "HEAD:refs/heads/\(branch)"]
-            try LocalCommand.run("git", pushArgs, directory: checkout)
-            let commit = try LocalCommand.run("git", ["rev-parse", "HEAD"], directory: checkout)
-            let refEndpoint = "repos/\(settings.repository)/git/ref/heads/\(branch)"
-            let remoteTip = try LocalCommand.run("gh", ["api", refEndpoint, "--jq", ".object.sha"])
-            guard commit == remoteTip else {
-                throw ReportError.invalid("远端提交与本地备份不一致，请重试。")
-            }
+            let prunedRemoteFiles = try mirrorExports(
+                from: root.appendingPathComponent("exports"),
+                to: checkout.appendingPathComponent("archive"),
+                allowPrune: pruneRemovedArchives && !automatic
+            )
+            let commit = try commitAndPushArchive(
+                checkout: checkout,
+                repository: settings.repository,
+                branch: branch,
+                credentialArgs: credentialArgs,
+                allowPrune: pruneRemovedArchives && !automatic,
+                prunedRemoteFiles: prunedRemoteFiles
+            )
             status = BackupStatus(lastSuccess: now, repository: settings.repository, commit: commit, error: nil)
             try status.save(root: root)
             return status
@@ -258,5 +294,76 @@ public struct GitHubBackup {
             try status.save(root: root)
             throw error
         }
+    }
+
+    private func mirrorExports(from source: URL, to destination: URL, allowPrune: Bool) throws -> Bool {
+        var prunedRemoteFiles = false
+        for folder in ["activities", "daily", "weekly"] {
+            let dir = source.appendingPathComponent(folder)
+            var liveNames = Set<String>()
+            if FileManager.default.fileExists(atPath: dir.path) {
+                let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+                for file in files where file.pathExtension == "md" {
+                    liveNames.insert(file.lastPathComponent)
+                    let target = destination.appendingPathComponent(folder).appendingPathComponent(file.lastPathComponent)
+                    try ActivityExport.write(String(contentsOf: file, encoding: .utf8), to: target)
+                }
+            }
+            if allowPrune {
+                let targetDir = destination.appendingPathComponent(folder)
+                guard FileManager.default.fileExists(atPath: targetDir.path) else { continue }
+                let existing = try FileManager.default.contentsOfDirectory(at: targetDir, includingPropertiesForKeys: nil)
+                for file in existing where file.pathExtension == "md" && !liveNames.contains(file.lastPathComponent) {
+                    try FileManager.default.removeItem(at: file)
+                    prunedRemoteFiles = true
+                }
+            }
+        }
+        guard FileManager.default.fileExists(atPath: destination.path) || prunedRemoteFiles else {
+            throw ReportError.invalid("尚无可备份的文本，请先生成记忆。")
+        }
+        return prunedRemoteFiles
+    }
+
+    private func commitAndPushArchive(
+        checkout: URL,
+        repository: String,
+        branch: String,
+        credentialArgs: [String],
+        allowPrune: Bool,
+        prunedRemoteFiles: Bool
+    ) throws -> String {
+        let existingDirs = ["archive/activities", "archive/daily", "archive/weekly"].filter { item in
+            FileManager.default.fileExists(atPath: checkout.appendingPathComponent(item).path)
+        }
+        guard !existingDirs.isEmpty else {
+            throw ReportError.invalid("尚无可备份的文本，请先生成记忆。")
+        }
+        let addPrefix = allowPrune ? ["add", "-A", "--"] : ["add", "--"]
+        try LocalCommand.run("git", addPrefix + existingDirs, directory: checkout)
+        let staged = try LocalCommand.run("git", ["diff", "--cached", "--name-only"], directory: checkout)
+        if !staged.isEmpty {
+            guard staged.split(separator: "\n").allSatisfy({ $0.hasPrefix("archive/") }) else {
+                throw ReportError.invalid("备份目录存在其他已暂存文件，请先检查 \(checkout.path)。")
+            }
+            let commitMessage = prunedRemoteFiles
+                ? "Sync local history deletions to archive"
+                : "Archive activity summaries"
+            let commitArgs = [
+                "-c", "user.name=ComputerHistory",
+                "-c", "user.email=computer-history@users.noreply.github.com",
+                "commit", "-m", commitMessage,
+            ]
+            try LocalCommand.run("git", commitArgs, directory: checkout)
+        }
+        let pushArgs = credentialArgs + ["-c", "push.followTags=false", "push", "origin", "HEAD:refs/heads/\(branch)"]
+        try LocalCommand.run("git", pushArgs, directory: checkout)
+        let commit = try LocalCommand.run("git", ["rev-parse", "HEAD"], directory: checkout)
+        let refEndpoint = "repos/\(repository)/git/ref/heads/\(branch)"
+        let remoteTip = try LocalCommand.run("gh", ["api", refEndpoint, "--jq", ".object.sha"])
+        guard commit == remoteTip else {
+            throw ReportError.invalid("远端提交与本地备份不一致，请重试。")
+        }
+        return commit
     }
 }

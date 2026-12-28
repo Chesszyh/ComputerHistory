@@ -148,6 +148,7 @@ final class StatusModel: ObservableObject {
     @Published var effectiveBackupEnabled = false
     @Published var backupRepository = ""
     @Published var backupEnabled = false
+    @Published var backupFrequency: BackupSettings.Frequency = .daily
     @Published var backupLoaded = false
     @Published var backupMessage = ""
     var reportTask: Task<Void, Never>?
@@ -230,6 +231,7 @@ final class StatusModel: ObservableObject {
     var savedTimelineMode: SummarySettings.TimelineMode = .continuous
     var savedBackupEnabled: Bool = false
     var savedBackupRepository: String = ""
+    var savedBackupFrequency: BackupSettings.Frequency = .daily
     var savedCollectorDraft: CollectorSettingsDraft = CollectorSettingsDraft()
 
     let requestLoader = ModelRequestLoader()
@@ -260,6 +262,7 @@ final class StatusModel: ObservableObject {
     @Published var isClearingHistory = false
     @Published var clearHistoryMessage: String?
     @Published var clearHistoryError: String?
+    @Published var clearHistoryRemoteBackupWarning: String?
     /// 侧栏详情。为 nil 时面板保持单栏宽度。
     @Published var detail: DetailContent? {
         didSet {

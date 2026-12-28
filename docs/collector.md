@@ -159,6 +159,8 @@ JSONL（逐行 JSON）事件逐条追加。新写入的事件、段元数据、�
 
 年龄清理对未总结或模型失败段使用延长保留时间；容量不足时先淘汰已有可用记忆的段，再淘汰其余旧段，并记录未完成总结的淘汰数量。记忆的 `generation` 字段区分 `model`、`factual` 和 `failed`；旧记忆仍可读取。
 
+`config.json` 的 `retention` 还支持按需配置派生数据与请求台账保留（缺省均为 `0`，表示不自动清理，保持既有数据不被静默删除）：`requestsMaxAgeDays`、`requestsMaxTotalBytes`、`memoriesMaxAgeDays`、`reportsMaxAgeDays`、`behaviorRollupMaxAgeDays`。运行 `computer-history prune [--out <目录>]` 可立即执行清理（采集器在线时仅清理派生数据，原始段继续交由采集器轮转管理）；监督进程会每小时在后台自动触发一次 `prune`。清理 `requests/` 时始终保护当月记录与存活中的 `running` 请求并同步剔除 `.budget-index-v1` 中已删条目，确保当月预算统计准确。清理 `behavior-rollup.jsonl` 采用持锁原地重写以保持 inode，遇到损坏的完整行时直接中止。
+
 删除失败不会计为成功，也不会扣除其占用。统计不完整时暂停容量清理；能识别的超龄目录仍可能被清理。失败详情写入日志。
 
 监督进程在脱离启动时轮转过大的日志，运行时定期检查并限制日志长度。直接运行 `collect` 没有相同的周期日志上限机制。段保留策略不清理记忆、叙述及其他派生数据，详见[隐私文档](privacy.md)。
@@ -240,12 +242,14 @@ GitHub 私有备份默认关闭。先使用 GitHub CLI（`gh`）登录并创建�
 ```bash
 gh auth login
 gh repo create <owner>/<data-repository> --private
-computer-history backup --repository <owner>/<data-repository>  # 配置并启用，不立即上传
+computer-history backup --repository <owner>/<data-repository> [--frequency hourly|6h|daily|weekly|manual]
+computer-history backup --frequency weekly                    # 调整自动备份频率，不立即上传
 computer-history backup                                       # 手动上传
+computer-history backup --prune-removed                       # 以新提交移除远端当前树里已删的归档（不强推）
 computer-history backup --disable                             # 关闭自动和手动上传
 ```
 
-启用后监督进程每天首次备份成功后跳过当天后续自动任务；失败后下一周期重试。手动“立即备份”读取已保存的设置。上传前检查仓库为私有，使用独立本地副本，只提交 `archive/activities`、`archive/daily`、`archive/weekly` 下的 Markdown。预览、原始事件、行为归档、完整记忆文件、配置、请求台账、日志和分批缓存不上传。备份更新不传播本地清理造成的删除，不强制推送；远端分叉会报错。成功状态需在推送后核对远端提交。`backup-status.json` 和备份设置页显示最近成功时间或错误。导出目录和备份不受事件段清理策略管理。
+启用后默认频率为 `daily`（支持 `hourly`、`6h`、`daily`、`weekly`、`manual`），在周期内已成功且无错误时跳过重复自动上传；失败后下一周期重试。手动“立即备份”读取已保存的设置。上传前检查仓库为私有，使用独立本地副本，只提交 `archive/activities`、`archive/daily`、`archive/weekly` 下的 Markdown。预览、原始事件、行为归档、完整记忆文件、配置、请求台账、日志和分批缓存不上传。普通同步不传播本地清理造成的删除，不强制推送；显式传入 `--prune-removed` 时才通过新的普通提交移除远端工作树中本地已删除的归档文件，不会改写既有 Git 历史。远端分叉会报错。成功状态需在推送后核对远端提交。`backup-status.json` 和备份设置页显示最近成功时间或错误。导出目录默认不受事件段清理策略管理（需显式配置 `reportsMaxAgeDays`）。
 
 ## 菜单栏读取
 

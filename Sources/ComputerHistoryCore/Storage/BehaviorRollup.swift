@@ -100,6 +100,10 @@ public struct BehaviorRollup {
         }
     }
 
+    mutating func resetIndex() {
+        index = Index()
+    }
+
     /// 记录已尝试检查的段元数据（含失败项）；元数据被替换或新封口后仍会重新进入候选。
     public mutating func hasPendingSegments(_ candidates: Set<String>) throws -> Bool {
         attemptedSealed.formIntersection(candidates)

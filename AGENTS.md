@@ -15,13 +15,13 @@
 |---|---|
 | `Sources/ComputerHistoryCore/Accessibility` | `AXTreeReader`、`FrontmostApplication`、`InputTap`、`WindowTextReader`、`ScreenCaptureGuard` 等：macOS 辅助功能、输入监听、窗口文字识别与 ScreenCaptureKit 看门狗；系统访问集中在这些模块，避免散入解析和渲染逻辑。 |
 | `Sources/ComputerHistoryCore/Collection` | `CollectionSession`、`TextInputTracker`、`CollectorConfig`、`CollectorSupervisor`、`CollectorLog`、`SensitiveTextRedactor`、`PrivateBrowsingDetector`、`SystemResourcePace`、`DiagnosticLedger` 等：采集状态、上下文归属、字节级脱敏、多语言无痕拦截、电源与温控降频、脱敏足迹账本及监督生命周期；改变状态时同时检查尚未写出的缓冲和差分。 |
-| `Sources/ComputerHistoryCore/Storage` | `SegmentWriter`、`SegmentPruner`、`EventArchive`、`BehaviorRollup`、`SearchIndex`、`HistoryClearer`、`WeeklyInsights`、`GitHubBackup`、`DateFormatting` 等：事件持久化、封口、保留策略、派生 SQLite FTS5 增量索引、级联清除、本地行为归档与七日洞察、可选私有备份与共享日期格式化缓存；不能以清理或重试覆盖已有记录。 |
+| `Sources/ComputerHistoryCore/Storage` | `SegmentWriter`、`SegmentPruner`、`DataRetentionPruner`、`EventArchive`、`BehaviorRollup`、`SearchIndex`、`HistoryClearer`、`WeeklyInsights`、`GitHubBackup`、`DateFormatting` 等：事件持久化、封口、全类别保留策略、派生 SQLite FTS5 增量索引、级联清除、本地行为归档与七日洞察、可选私有备份与共享日期格式化缓存；不能以清理或重试覆盖已有记录。 |
 | `Sources/ComputerHistoryCore/Models` | `DeepSeekClient`、`ModelSettings`、`ModelGroups`、`ModelAPIKey`、`ModelBudgetIndex`、`ModelHealth`、`LocalModelDiscovery` 等：模型端点、任务模板、预算与请求台账、分级故障通知去噪、本机 Ollama／LM Studio 探测，以及同钥匙串助手的管道通信；保持外发入口可识别、可禁用。 |
 | `Sources/ComputerHistoryCore/Summaries` | `MemoryGenerator`、`NarrativeGenerator`、`ActivityGrouping`、`ActivityReport`、`ActivityEntities`、`LongTermMemory`、`MemorySleepConsolidator`、`SandboxedAgentSummarizer` 等：十分钟记忆、结构化线索、长期记忆与三层睡眠整合、可选沙箱只读 Agent 深度总结、活动归属与叙述、日报周报与材料导出。 |
 | `Sources/ComputerHistoryCore/Timeline` | `TraySnapshotLoader`、`TimelineLayout`、`TimelineEdits`、`TimelineCorrections`、`ConfigurationDrafts`、`RecentActivityTargets` 等：菜单栏增量快照、卡片布局、用户编辑纠错、设置草稿校验与近期活跃目标摘要。 |
 | `Sources/ComputerHistoryCore/MCP` | `MCPServer`：零依赖 stdio JSON-RPC 2.0 只读 MCP 服务（状态、带不可信边界标记的检索、七日洞察、定时暂停与恢复），不暴露破坏性清除或密钥读取能力。 |
 | `Sources/computer-history` | `main`、`CLIArguments`、`CollectCommand`、`SuperviseCommand`、`SummaryCommands`、`MaintenanceCommands`：命令解析、运行编排和退出状态；新增带值选项须在 `CLIArguments.takesValue` 登记，业务规则尽量由核心模块承担。 |
-| `Sources/computer-history-menubar` | `StatusPanel`、`TimelineViews`、`DetailPane`、`ReportsPane`、`ModelUsagePane`、`SettingsPane`、`PrivacyGovernanceViews`、`StatusModel+*`、`DesignTokens` 等：状态、时间线、隐私与清理 Danger Zone 及用户操作；不能在界面刷新中隐式启动采集或模型请求。 |
+| `Sources/computer-history-menubar` | `StatusPanel`、`TimelineViews`、`DetailPane`、`ReportsPane`、`ModelUsagePane`、`SettingsPane`、`PrivacyGovernanceViews`、`RetentionAndBackupSettingsViews`、`StatusModel+*`、`DesignTokens` 等：状态、时间线、隐私与清理 Danger Zone、保留策略与备份设置及用户操作；不能在界面刷新中隐式启动采集或模型请求。 |
 | `Sources/computer-history-credentials` | 独立签名的钥匙串读写助手，不依赖业务模块；升级默认保留已授权二进制，修改协议前须显式安排迁移。 |
 | `Tests`、`scripts` | 合成数据回归、代码规范门禁（`CodeStyleTests`）及进程与原生面板集成验证；脚本复用核心的身份与控制机制。 |
 

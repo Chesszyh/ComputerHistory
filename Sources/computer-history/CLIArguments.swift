@@ -18,6 +18,7 @@ struct CLIArguments {
             "--format",
             "--file",
             "--repository",
+            "--frequency",
             "--limit",
             "--memories",
             "--granularity",
@@ -176,8 +177,11 @@ func printUsage() {
       computer-history export --day yyyy-MM-dd [--kind daily|weekly] [--material]
                               [--format md|txt] [--file <路径>] [--copy]
                                             导出报告或给 AI 的活动材料（不调用模型）
-      computer-history backup [--repository owner/repo] [--disable] [--automatic]
+      computer-history backup [--repository owner/repo] [--frequency hourly|6h|daily|weekly|manual]
+                              [--disable] [--automatic] [--prune-removed]
                                             设置或执行可选 GitHub 私有备份
+      computer-history prune [--out <目录>]
+                                            按配置清理过期数据（采集器在线时跳过 segments/）
       computer-history permissions [--request accessibility|input|screen]
                                             检查权限或交互式请求指定权限
       computer-history model-key [--all] [--fallback] [--check|--authorize]

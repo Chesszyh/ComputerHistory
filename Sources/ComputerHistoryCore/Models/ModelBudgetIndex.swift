@@ -123,4 +123,17 @@ enum ModelBudgetIndex {
     private static func ledgerError(_ file: URL) -> ModelSettings.SettingsError {
         .invalid("无法核对总结预算，请检查请求台账文件 \(file.lastPathComponent)。")
     }
+
+    /// 清理已删除请求文件对应的预算索引条目（调用方须已持有 `ModelRequest.withLedgerLock`）。
+    static func pruneRemovedEntries(root: URL, removedFileNames: Set<String>) {
+        guard !removedFileNames.isEmpty else { return }
+        let indexURL = fileURL(root: root)
+        guard var entries = load(at: indexURL) else { return }
+        let before = entries.count
+        for name in removedFileNames {
+            entries.removeValue(forKey: name)
+        }
+        guard entries.count != before else { return }
+        try? save(entries, at: indexURL)
+    }
 }

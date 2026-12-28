@@ -215,6 +215,11 @@ public struct CollectorSettingsDraft: Sendable, Equatable {
     public var maxTotalMB: String
     public var maxAgeDays: String
     public var unsummarizedDays: String
+    public var requestsMaxAgeDays: String
+    public var requestsMaxTotalMB: String
+    public var memoriesMaxAgeDays: String
+    public var reportsMaxAgeDays: String
+    public var behaviorRollupMaxAgeDays: String
     public var maxNodes: String
     public var maxLogMB: String
 
@@ -233,6 +238,11 @@ public struct CollectorSettingsDraft: Sendable, Equatable {
         maxTotalMB = String(Double(config.retention.maxTotalBytes) / 1_048_576)
         maxAgeDays = String(config.retention.maxAgeDays)
         unsummarizedDays = String(config.retention.unsummarizedMaxAgeDays)
+        requestsMaxAgeDays = String(config.retention.requestsMaxAgeDays)
+        requestsMaxTotalMB = String(Double(config.retention.requestsMaxTotalBytes) / 1_048_576)
+        memoriesMaxAgeDays = String(config.retention.memoriesMaxAgeDays)
+        reportsMaxAgeDays = String(config.retention.reportsMaxAgeDays)
+        behaviorRollupMaxAgeDays = String(config.retention.behaviorRollupMaxAgeDays)
         maxNodes = String(config.maxNodesPerSnapshot)
         maxLogMB = String(Double(config.maxLogBytes) / 1_048_576)
     }
@@ -263,7 +273,12 @@ public struct CollectorSettingsDraft: Sendable, Equatable {
         let retention = CollectorConfig.Retention(
             maxTotalBytes: try bytes(maxTotalMB, label: "记录容量", minimum: 0),
             maxAgeDays: try integer(maxAgeDays, label: "保留天数"),
-            unsummarizedMaxAgeDays: try integer(unsummarizedDays, label: "未总结记录保留天数")
+            unsummarizedMaxAgeDays: try integer(unsummarizedDays, label: "未总结记录保留天数"),
+            requestsMaxAgeDays: try integer(requestsMaxAgeDays, label: "请求台账保留天数"),
+            requestsMaxTotalBytes: try bytes(requestsMaxTotalMB, label: "请求台账容量", minimum: 0),
+            memoriesMaxAgeDays: try integer(memoriesMaxAgeDays, label: "记忆保留天数"),
+            reportsMaxAgeDays: try integer(reportsMaxAgeDays, label: "报告与导出保留天数"),
+            behaviorRollupMaxAgeDays: try integer(behaviorRollupMaxAgeDays, label: "行为归档保留天数")
         )
         let config = CollectorConfig(
             policy: policy,

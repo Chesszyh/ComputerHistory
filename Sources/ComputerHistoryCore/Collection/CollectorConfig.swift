@@ -30,13 +30,35 @@ public struct CollectorConfig: Sendable {
         /// segment 最长保留天数。0 表示不按时间清理。
         public var maxAgeDays: Int
         public var unsummarizedMaxAgeDays: Int
+        /// 请求台账（`requests/`）最长保留天数。0 表示不按时间清理。
+        public var requestsMaxAgeDays: Int
+        /// 请求台账（`requests/`）总字节上限。0 表示不按容量清理。
+        public var requestsMaxTotalBytes: Int
+        /// 十分钟记忆（`memories/`）最长保留天数。0 表示不按时间清理。
+        public var memoriesMaxAgeDays: Int
+        /// 报告与导出（`reports/`、`exports/`）最长保留天数。0 表示不按时间清理。
+        public var reportsMaxAgeDays: Int
+        /// 行为归档（`behavior-rollup.jsonl`）最长保留天数。0 表示不按时间清理。
+        public var behaviorRollupMaxAgeDays: Int
 
-        public init(maxTotalBytes: Int = 2 * 1024 * 1024 * 1024,
-                    maxAgeDays: Int = 14,
-                    unsummarizedMaxAgeDays: Int = 7) {
+        public init(
+            maxTotalBytes: Int = 2 * 1024 * 1024 * 1024,
+            maxAgeDays: Int = 14,
+            unsummarizedMaxAgeDays: Int = 7,
+            requestsMaxAgeDays: Int = 0,
+            requestsMaxTotalBytes: Int = 0,
+            memoriesMaxAgeDays: Int = 0,
+            reportsMaxAgeDays: Int = 0,
+            behaviorRollupMaxAgeDays: Int = 0
+        ) {
             self.maxTotalBytes = maxTotalBytes
             self.maxAgeDays = maxAgeDays
             self.unsummarizedMaxAgeDays = unsummarizedMaxAgeDays
+            self.requestsMaxAgeDays = requestsMaxAgeDays
+            self.requestsMaxTotalBytes = requestsMaxTotalBytes
+            self.memoriesMaxAgeDays = memoriesMaxAgeDays
+            self.reportsMaxAgeDays = reportsMaxAgeDays
+            self.behaviorRollupMaxAgeDays = behaviorRollupMaxAgeDays
         }
     }
 
@@ -130,17 +152,7 @@ public struct CollectorConfig: Sendable {
             config.activityWatchEnabled = flag.boolValue
         }
         if let r = try ConfigValidation.object(dict, "retention") {
-            let retentionKeys: Set<String> = ["maxTotalBytes", "maxAgeDays", "unsummarizedMaxAgeDays"]
-            try ConfigValidation.keys(r, allowed: retentionKeys, path: "retention")
-            if let n = try ConfigValidation.integer(r, "maxTotalBytes", minimum: 0) {
-                config.retention.maxTotalBytes = n
-            }
-            if let n = try ConfigValidation.integer(r, "maxAgeDays", minimum: 0) {
-                config.retention.maxAgeDays = n
-            }
-            if let n = try ConfigValidation.integer(r, "unsummarizedMaxAgeDays", minimum: 0) {
-                config.retention.unsummarizedMaxAgeDays = n
-            }
+            config.retention = try decodeRetention(from: r)
         }
         if let rawRedaction = try ConfigValidation.object(dict, "redaction") {
             let redactionKeys: Set<String> = ["enabled", "customRules", "strictCardLuhn"]
@@ -176,6 +188,46 @@ public struct CollectorConfig: Sendable {
         return config
     }
 
+    private static func decodeRetention(from raw: [String: Any]) throws -> Retention {
+        let retentionKeys: Set<String> = [
+            "maxTotalBytes",
+            "maxAgeDays",
+            "unsummarizedMaxAgeDays",
+            "requestsMaxAgeDays",
+            "requestsMaxTotalBytes",
+            "memoriesMaxAgeDays",
+            "reportsMaxAgeDays",
+            "behaviorRollupMaxAgeDays",
+        ]
+        try ConfigValidation.keys(raw, allowed: retentionKeys, path: "retention")
+        var retention = Retention()
+        if let n = try ConfigValidation.integer(raw, "maxTotalBytes", minimum: 0) {
+            retention.maxTotalBytes = n
+        }
+        if let n = try ConfigValidation.integer(raw, "maxAgeDays", minimum: 0) {
+            retention.maxAgeDays = n
+        }
+        if let n = try ConfigValidation.integer(raw, "unsummarizedMaxAgeDays", minimum: 0) {
+            retention.unsummarizedMaxAgeDays = n
+        }
+        if let n = try ConfigValidation.integer(raw, "requestsMaxAgeDays", minimum: 0) {
+            retention.requestsMaxAgeDays = n
+        }
+        if let n = try ConfigValidation.integer(raw, "requestsMaxTotalBytes", minimum: 0) {
+            retention.requestsMaxTotalBytes = n
+        }
+        if let n = try ConfigValidation.integer(raw, "memoriesMaxAgeDays", minimum: 0) {
+            retention.memoriesMaxAgeDays = n
+        }
+        if let n = try ConfigValidation.integer(raw, "reportsMaxAgeDays", minimum: 0) {
+            retention.reportsMaxAgeDays = n
+        }
+        if let n = try ConfigValidation.integer(raw, "behaviorRollupMaxAgeDays", minimum: 0) {
+            retention.behaviorRollupMaxAgeDays = n
+        }
+        return retention
+    }
+
     public enum ConfigError: Error, CustomStringConvertible {
         case notAnObject
         case invalidField(String, expected: String)
@@ -204,6 +256,11 @@ public struct CollectorConfig: Sendable {
                 "maxTotalBytes": retention.maxTotalBytes,
                 "maxAgeDays": retention.maxAgeDays,
                 "unsummarizedMaxAgeDays": retention.unsummarizedMaxAgeDays,
+                "requestsMaxAgeDays": retention.requestsMaxAgeDays,
+                "requestsMaxTotalBytes": retention.requestsMaxTotalBytes,
+                "memoriesMaxAgeDays": retention.memoriesMaxAgeDays,
+                "reportsMaxAgeDays": retention.reportsMaxAgeDays,
+                "behaviorRollupMaxAgeDays": retention.behaviorRollupMaxAgeDays,
             ],
             "policy": policy.jsonObject,
         ]

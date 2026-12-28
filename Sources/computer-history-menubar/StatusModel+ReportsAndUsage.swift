@@ -174,8 +174,10 @@ extension StatusModel {
             let settings = try BackupSettings.load(root: root)
             backupRepository = settings?.repository ?? ""
             backupEnabled = settings?.enabled ?? false
+            backupFrequency = settings?.frequency ?? .daily
             savedBackupRepository = backupRepository
             savedBackupEnabled = backupEnabled
+            savedBackupFrequency = backupFrequency
             effectiveBackupEnabled = backupEnabled
             backupLoaded = true
             let status = BackupStatus.load(root: root)
@@ -196,15 +198,21 @@ extension StatusModel {
             if trimmedRepo.isEmpty && !backupEnabled {
                 if var settings = try BackupSettings.load(root: root) {
                     settings.enabled = false
+                    settings.frequency = backupFrequency
                     try settings.save(root: root)
                 }
             } else {
-                try BackupSettings(repository: trimmedRepo, enabled: backupEnabled).save(root: root)
+                try BackupSettings(
+                    repository: trimmedRepo,
+                    enabled: backupEnabled,
+                    frequency: backupFrequency
+                ).save(root: root)
             }
             effectiveBackupEnabled = backupEnabled
             savedBackupRepository = backupRepository
             savedBackupEnabled = backupEnabled
-            reportMessage = backupEnabled ? "已启用每日私有备份" : "GitHub 备份已关闭"
+            savedBackupFrequency = backupFrequency
+            reportMessage = backupEnabled ? "已启用自动私有备份（\(backupFrequency.label)）" : "GitHub 备份已关闭"
             reportError = nil
         } catch {
             reportError = String(describing: error)

@@ -370,61 +370,7 @@ struct SettingsTabContent: View {
     // MARK: 启动与备份
 
     private var backupEditor: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    SettingsCard("菜单栏启动") {
-                        ToggleRow(
-                            title: "登录时启动菜单栏",
-                            subtitle: model.loginItemEnabled ? "已登记为登录项" : "开机登录系统时自动启动菜单栏",
-                            isOn: Binding(
-                                get: { model.loginItemEnabled },
-                                set: { model.setLoginItem($0) }
-                            )
-                        )
-                    }
-                    SettingsCard("GitHub 私有备份") {
-                        Toggle("启用每日备份", isOn: $model.backupEnabled)
-                            .accessibilityIdentifier("backup-enabled")
-                        SettingsField(
-                            "私有仓库",
-                            text: $model.backupRepository,
-                            placeholder: "owner/repository",
-                            id: "backup-repository"
-                        )
-                        Text("使用已登录的 GitHub CLI（gh），备份整理后的活动文本和正式报告。")
-                            .font(DesignTokens.Typography.caption)
-                            .foregroundStyle(.secondary)
-                        Text(model.backupMessage)
-                            .font(DesignTokens.Typography.caption)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                        Button("立即备份") {
-                            model.runReportCommand(["backup"], message: "备份完成，已核对远端提交")
-                        }
-                        .disabled(!model.effectiveBackupEnabled || model.reportBusy)
-                    }
-                }
-                .padding(14)
-            }
-            feedback(error: model.reportError, message: model.reportMessage)
-                .padding(.horizontal, 14)
-            HStack {
-                if model.hasUnsavedChanges(in: .backup) {
-                    Text("有未保存的修改")
-                        .font(DesignTokens.Typography.caption)
-                        .foregroundStyle(.orange)
-                }
-                Spacer()
-                Button("保存 (⌘S)") { model.saveBackupSettings() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(!model.backupLoaded || model.reportBusy)
-                    .accessibilityIdentifier("backup-save")
-            }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 10)
-        }
+        BackupSettingsView(model: model)
     }
 
     // MARK: 模型端点与任务分配
@@ -788,29 +734,7 @@ struct SettingsTabContent: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    SettingsCard("原始记录保留") {
-                        SettingsField(
-                            "保留天数",
-                            text: $model.collectorDraft.maxAgeDays,
-                            placeholder: "0 表示不按天数清理",
-                            id: "collector-days"
-                        )
-                        SettingsField(
-                            "最大容量（MB）",
-                            text: $model.collectorDraft.maxTotalMB,
-                            placeholder: "0 表示不限制",
-                            id: "collector-capacity"
-                        )
-                        SettingsField(
-                            "未总结记录保留天数",
-                            text: $model.collectorDraft.unsummarizedDays,
-                            placeholder: "例如 7",
-                            id: "collector-unsummarized"
-                        )
-                        Text("达到容量上限时，未满保留天数也会清理。未总结记录的天数仅在高于普通保留天数时生效。")
-                            .font(DesignTokens.Typography.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    DataRetentionSettingsCard(model: model)
 
                     SettingsDisclosure("网站范围") {
                         Picker("网站", selection: $model.collectorDraft.defaultDomains) {

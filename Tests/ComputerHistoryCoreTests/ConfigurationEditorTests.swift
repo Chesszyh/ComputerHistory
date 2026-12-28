@@ -96,16 +96,31 @@ final class ConfigurationEditorTests: XCTestCase {
             allowlist: [.application("example.allowed"), .domain("example.com")],
             blocklist: [.application("example.blocked"), .domain("private.example.com")],
             forcedBlockedDomains: ["forced.example.com"]), maxNodesPerSnapshot: 2500,
-            retention: .init(maxTotalBytes: 123_456_789, maxAgeDays: 4, unsummarizedMaxAgeDays: 9),
+            retention: .init(
+                maxTotalBytes: 123_456_789,
+                maxAgeDays: 4,
+                unsummarizedMaxAgeDays: 9,
+                requestsMaxAgeDays: 30,
+                requestsMaxTotalBytes: 500 * 1_048_576,
+                memoriesMaxAgeDays: 90,
+                reportsMaxAgeDays: 180,
+                behaviorRollupMaxAgeDays: 365
+            ),
             maxLogBytes: 5_000_000, windowTextApplications: ["example.music"])
         var draft = CollectorSettingsDraft(original)
         draft.maxAgeDays = "5"
+        draft.requestsMaxAgeDays = "45"
         draft.blockedDomains += "\nother.example.com"
         let saved = try draft.value()
         XCTAssertEqual(saved.retention.maxTotalBytes, original.retention.maxTotalBytes)
         XCTAssertEqual(saved.maxLogBytes, original.maxLogBytes)
         XCTAssertEqual(saved.retention.maxAgeDays, 5)
         XCTAssertEqual(saved.retention.unsummarizedMaxAgeDays, 9)
+        XCTAssertEqual(saved.retention.requestsMaxAgeDays, 45)
+        XCTAssertEqual(saved.retention.requestsMaxTotalBytes, 500 * 1_048_576)
+        XCTAssertEqual(saved.retention.memoriesMaxAgeDays, 90)
+        XCTAssertEqual(saved.retention.reportsMaxAgeDays, 180)
+        XCTAssertEqual(saved.retention.behaviorRollupMaxAgeDays, 365)
         XCTAssertEqual(saved.maxNodesPerSnapshot, 2500)
         XCTAssertEqual(saved.windowTextApplications, ["example.music"])
         XCTAssertEqual(saved.policy.allowlist, original.policy.allowlist)
