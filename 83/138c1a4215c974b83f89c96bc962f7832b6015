@@ -1,0 +1,14 @@
+Sources/ComputerHistoryCore/Accessibility/InputTap.swift
+  h_a0b60935de1168 178-186,190-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "83138c1a4215c974b83f89c96bc962f7832b6015",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
