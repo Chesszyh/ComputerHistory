@@ -1,0 +1,36 @@
+AGENTS.md
+  h_a0b60935de1168 24
+CHANGELOG.md
+  h_a0b60935de1168 5
+CHANGELOG.zh.md
+  h_a0b60935de1168 5
+Sources/ComputerHistoryCore/Storage/WeeklyInsights+Suggestions.swift
+  h_a0b60935de1168 1-158
+Sources/ComputerHistoryCore/Storage/WeeklyInsights.swift
+  h_a0b60935de1168 34-84,111-119,164,180,207,220-221,265,302
+Sources/computer-history-menubar/InsightsPane.swift
+  h_a0b60935de1168 1-254
+Sources/computer-history-menubar/PanelNavigation.swift
+  h_a0b60935de1168 6
+Sources/computer-history-menubar/StatusModel+Insights.swift
+  h_a0b60935de1168 1-76
+Sources/computer-history-menubar/StatusModel.swift
+  h_a0b60935de1168 149-153,328
+Sources/computer-history-menubar/StatusPanel.swift
+  h_a0b60935de1168 57-58,279-285
+Tests/ComputerHistoryCoreTests/WeeklyInsightsSuggestionsTests.swift
+  h_a0b60935de1168 1-84
+docs/collector.md
+  h_a0b60935de1168 446-447
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ceb655945128fb22f60adb9ae2ab3ff085836f31",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
