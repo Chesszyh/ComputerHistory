@@ -1,0 +1,28 @@
+AGENTS.md
+  h_a0b60935de1168 21
+CHANGELOG.md
+  h_a0b60935de1168 5
+CHANGELOG.zh.md
+  h_a0b60935de1168 5
+Sources/ComputerHistoryCore/Timeline/OnboardingPresets.swift
+  h_a0b60935de1168 1-137
+Sources/computer-history-menubar/PermissionSetupPane.swift
+  h_a0b60935de1168 40-41,79-129
+Sources/computer-history-menubar/StatusModel+Settings.swift
+  h_a0b60935de1168 168-219
+Sources/computer-history-menubar/StatusModel.swift
+  h_a0b60935de1168 234-236
+Tests/ComputerHistoryCoreTests/OnboardingPresetsTests.swift
+  h_a0b60935de1168 1-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ad924acf7a2a2a19e3054be173959d9c4fcf8566",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
