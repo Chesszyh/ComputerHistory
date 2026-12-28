@@ -76,8 +76,20 @@ struct ModelUsagePane: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 12) {
                             if model.usageLoaded {
-                                totals(filter.period.rawValue, records: filteredRequests)
-                                Text("仅统计模型请求，包含补齐、重试和降级；本地整理不产生请求。费用按请求时的单价估算。")
+                                let analytics = ModelUsageAnalytics.analyze(
+                                    records: filteredRequests,
+                                    allRecords: model.modelRequests,
+                                    activeBudget: model.activeModelSettings
+                                )
+                                UsageDashboardHeader(
+                                    title: filter.period.rawValue,
+                                    analytics: analytics,
+                                    onOpenBudgetSettings: {
+                                        model.openSettingsWindow(tab: .routing)
+                                    }
+                                )
+                                UsageBreakdownDisclosure(analytics: analytics)
+                                Text("仅统计模型请求，包含补齐、重试和降级；思考 token 已计入输出计费。")
                                     .font(DesignTokens.Typography.caption)
                                     .foregroundStyle(.secondary)
                                 if filteredRequests.isEmpty {
@@ -151,62 +163,6 @@ struct ModelUsagePane: View {
         filteredRequests.filter { day($0.startedAt) == date && $0.task == task }
     }
 
-    private func totals(_ title: String, records: [ModelRequest]) -> some View {
-        let costs = records.reduce(into: [String: Double]()) { values, record in
-            if let price = record.pricing, let cost = record.estimatedCost {
-                values[price.currency, default: 0] += cost
-            }
-        }
-        let input = records.compactMap(\.usage).reduce(0) { $0 + $1.promptTokens }
-        let output = records.compactMap(\.usage).reduce(0) { $0 + $1.completionTokens }
-        let unknown = records.filter { $0.usage == nil || $0.estimatedCost == nil }.count
-        let costSummary = costs.isEmpty
-            ? "—"
-            : costs.keys.sorted().map { "\($0) " + String(format: "%.4f", costs[$0] ?? 0) }.joined(separator: " / ")
-
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title + " · 估算总花费")
-                        .font(DesignTokens.Typography.captionMedium)
-                        .foregroundStyle(.secondary)
-                    Text(costSummary)
-                        .font(DesignTokens.Typography.roundedTotal)
-                        .foregroundStyle(.primary)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text("\(records.count) 次请求")
-                        .font(DesignTokens.Typography.footnoteSemibold)
-                        .foregroundStyle(.primary)
-                    Text("入 \(input) · 出 \(output) token")
-                        .font(DesignTokens.Typography.monoCaption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if unknown > 0 {
-                HStack(spacing: 4) {
-                    Image(systemName: "info.circle")
-                        .font(DesignTokens.Typography.caption)
-                    Text("\(unknown) 次请求用量或费用未知，未计入对应合计")
-                        .font(DesignTokens.Typography.caption)
-                }
-                .foregroundStyle(.tertiary)
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.primary.opacity(0.04))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
-                )
-        )
-    }
-
     private func requestBody(_ request: ModelRequest) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
@@ -264,12 +220,15 @@ struct ModelUsagePane: View {
             }
             if let usage = request.usage {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("输入 \(usage.promptTokens) · 输出 \(usage.completionTokens) token")
+                    Text("输入 \(usage.promptTokens) · 输出 \(usage.completionTokens) token（思考已计入输出）")
                     HStack {
                         if let cached = usage.cachedPromptTokens {
                             Text("缓存命中 \(cached)")
                         }
                         Text("思考 \(usage.reasoningTokens)")
+                        if let source = request.costSource {
+                            Text(source == "reported" ? "· 口径：服务端实报" : "· 口径：按单价估算")
+                        }
                     }
                 }
                 .font(DesignTokens.Typography.caption)
@@ -429,7 +388,13 @@ struct ModelRequestGroup: View {
                     Spacer()
 
                     if let usage = request.usage {
-                        Text("入 \(usage.promptTokens) / 出 \(usage.completionTokens)")
+                        let cached = min(usage.promptTokens, usage.cachedPromptTokens ?? 0)
+                        let cachePart = usage.promptTokens > 0 && cached > 0
+                            ? String(format: " 缓%.0f%%", Double(cached) / Double(usage.promptTokens) * 100)
+                            : ""
+                        let thinkPart = usage.reasoningTokens > 0 ? " 思\(usage.reasoningTokens)" : ""
+                        let timePart = request.durationSeconds.map { String(format: " %.1fs", $0) } ?? ""
+                        Text("入\(usage.promptTokens)/出\(usage.completionTokens)\(cachePart)\(thinkPart)\(timePart)")
                             .font(DesignTokens.Typography.monoSub)
                             .foregroundStyle(.tertiary)
                     } else {

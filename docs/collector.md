@@ -224,7 +224,7 @@ computer-history behavior-rollup [--out <目录>]
 
 默认日报依次展示进展与产出、明确待办、按主题补充的工作细节，空节省略。跨时段活动用关键动作的时间定位。阅读数量和完成程度需要对应证据，页面显示的总数只描述页面内容。
 
-日报取十分钟记忆的活动正文；缺少模型活动正文时使用已有记忆的事实摘录。周报使用完整日报，手动生成周报会先补齐所需日报。报告材料不混入此前记忆、用户特征小节、原始时序证据和本地引用路径。普通报告一次请求生成，超过 `ReportGenerator.materialBatchLimit` 的材料才分批并合并，已完成批次保存后可续跑；模型失败、空输出或截断不替换已有报告。全部模型请求沿用 `model.json`、钥匙串、预算及请求台账。`--no-model` 只生成活动材料版报告。
+日报取十分钟记忆的活动正文；缺少模型活动正文时使用已有记忆的事实摘录。周报使用完整日报，手动生成周报会先补齐所需日报。报告材料不混入此前记忆、用户特征小节、原始时序证据和本地引用路径。未在模型配置声明 `contextWindowTokens` 时沿用保守的 `ReportGenerator.materialBatchLimit`（60,000 字符）；声明后按可用输入窗口动态计算单批上限，减少过早切块。多批报告按自然段边界（`### ` / `## ` / `# `）切分，Map 与 Reduce 阶段均按内容哈希（剥离批号与易变状态行）缓存在 `reports/work/` 下，预览转正式或增删前序段时复用未变化批次；Map 阶段最多并发 2 个请求。任意单批或合并请求遇到上下文超限错误时会自动二分拆分重试（最多 6 层）。生成的 `ActivityReport` 记录 `generationStats`（耗时、请求数、缓存命中、批次与 Token）。模型失败、空输出或截断不替换已有报告。全部模型请求沿用 `model.json`、钥匙串、预算及请求台账。`--no-model` 只生成活动材料版报告。
 
 菜单栏底栏「报告」进入“日报、周报与导出”页，提供日报／周报切换（分别按天／按周步进，周报显示当前周区间）、补零日期选择与日历弹窗、生成／重新生成、复制报告，以及「更多」菜单中的复制给 AI 材料和 Markdown／TXT 导出。复制材料和导出不调用模型，也不受时间线分页条数限制。TXT 导出移除标题标记、粗体和反引号，保留完整文字。
 
@@ -327,7 +327,7 @@ computer-history backup --disable                             # 关闭自动和�
 
 `endpoints` 保存端点名称、地址与认证方式，`groups` 中的每个模型配置通过 `endpointID` 引用一个端点。端点和模型的 `id` 分别保持唯一、稳定。密钥按数据目录和端点标识存于 macOS 钥匙串。在表单中留空会保留该端点已有的密钥。
 
-- 顶层的 `primaryGroupID`、`fallbackGroupID` 和预算用于「统一模型」。省略 `fallbackGroupID` 或设为 `null` 可关闭备用。
+- 顶层的 `primaryGroupID`、`fallbackGroupID`、金额预算以及无单价限额（`dailyTokenLimit`、`dailyRequestLimit`、`budgetSoftWarningRatio`、`budgetThrottleMode`）用于「统一模型」；金额预算仍要求主备填写同币种单价，而 Token 与次数限额无需填写单价。`budgetThrottleMode` 支持 `hard_stop`（全部停止，默认）、`preserve_reports`（保留日报与周报）与 `fallback_model`（触顶时切往备用模型）。达到任意限额的 80%（可配）时每天按维度发出一次软提醒（`budget-warning.json`）。响应 `usage` 若包含实报 `cost` / `total_cost`，台账优先标记为 `reported` 实报口径，否则按本地单价估算。`ModelUsagePane` 展示缓存命中率、思考占比、按任务与浪费拆解、7/30 天趋势、预算进度与连续费用未知告警；设置页支持参考单价预设与重算前粗略预估。省略 `fallbackGroupID` 或设为 `null` 可关闭备用。
 - `templates` 保存各套模板，`activeTemplateID` 选择其中一套。每套有自己的 `primaryGroupID`（未单独分配的任务使用它）、可选的全局 `fallbackGroupID` 和预算。`tasks` 中每项可设置 `groupID`、`reasoningEffort`、`outputTokenBudget`。任务名见 [ModelTaskConfiguration.tasks](../Sources/ComputerHistoryCore/Models/ModelGroups.swift)。省略推理强度和输出额度时沿用所选模型。
 - 省略 `activeTemplateID` 可切回统一模型。`lastTemplateID` 记录上次选中的模板，方便回到按任务分配时继续使用。旧版顶层的 `tasks` 仍可读取；在设置页打开时会将这套分配载入一个模板，保存后写入新格式。
 

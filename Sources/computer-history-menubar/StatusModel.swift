@@ -133,6 +133,7 @@ final class StatusModel: ObservableObject {
     @Published var timelineCount = 0
     @Published var timelineLoading = true
     @Published var modelRequests: [ModelRequest] = []
+    @Published var activeModelSettings: ModelSettings?
     @Published var usageLoaded = false
     @Published var routes: [PanelRoute] = []
 
@@ -189,6 +190,11 @@ final class StatusModel: ObservableObject {
     @Published var selectedTaskTemplateID = ""
     @Published var dailyBudget = ""
     @Published var monthlyBudget = ""
+    @Published var dailyTokenLimit = ""
+    @Published var dailyRequestLimit = ""
+    @Published var budgetThrottleMode: BudgetThrottleMode = .hardStop
+    @Published var timelinePreflightToday = ""
+    @Published var timelinePreflightAll = ""
 
     @Published var isSelectingSummaries = false
     @Published var selectedSummaryIDs: Set<String> = []
@@ -531,9 +537,15 @@ final class StatusModel: ObservableObject {
         let root = root
         let loader = requestLoader
         usageTask = Task { [weak self] in
-            let requests = await loader.load(root: root)
+            async let requestsTask = loader.load(root: root)
+            let settingsTask = Task.detached(priority: .utility) {
+                try? ModelSettings.load(root: root)
+            }
+            let requests = await requestsTask
+            let settings = await settingsTask.value
             guard let self, !self.stopped else { return }
             if self.modelRequests != requests { self.modelRequests = requests }
+            self.activeModelSettings = settings
             if !self.usageLoaded { self.usageLoaded = true }
             self.usageTask = nil
         }

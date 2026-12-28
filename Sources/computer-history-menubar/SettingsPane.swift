@@ -254,6 +254,16 @@ struct SettingsTabContent: View {
                     Text("重算使用当前模型，保留原始记录和十分钟记忆。")
                         .font(DesignTokens.Typography.caption)
                         .foregroundStyle(.secondary)
+                    if !model.timelinePreflightToday.isEmpty {
+                        Text(model.timelinePreflightToday)
+                            .font(DesignTokens.Typography.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if !model.timelinePreflightAll.isEmpty {
+                        Text(model.timelinePreflightAll)
+                            .font(DesignTokens.Typography.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     HStack {
                         Button("重算当天总结") { model.recalculateTimeline(.today) }
                             .accessibilityIdentifier("timeline-recalculate-today")
@@ -517,6 +527,12 @@ struct SettingsTabContent: View {
                 placeholder: String(ModelSettings.defaultOutputTokenBudget),
                 id: "model-output-budget"
             )
+            SettingsField(
+                "上下文窗口（token）",
+                text: $model.modelGroups[index].settings.contextWindowTokens,
+                placeholder: "留空使用默认分批阈值",
+                id: "model-context-window"
+            )
             Toggle("发送完整活动材料", isOn: $model.modelGroups[index].settings.fullInput)
             SettingsField(
                 "超时（秒）",
@@ -596,6 +612,24 @@ struct SettingsTabContent: View {
         .font(DesignTokens.Typography.footnote)
     }
 
+    private var budgetContextSummary: String? {
+        guard !model.modelRequests.isEmpty else { return nil }
+        let analytics = ModelUsageAnalytics.analyze(
+            records: model.modelRequests,
+            allRecords: model.modelRequests
+        )
+        let today = DateFormatting.day(Date())
+        let todayPoint = analytics.trend7Days.first { $0.day == today }
+        let avgText = analytics.averageDailyCostLast7Days.keys.sorted().first.map { currency in
+            "近 7 日均 \(currency) " + String(format: "%.3f", analytics.averageDailyCostLast7Days[currency] ?? 0)
+        }
+        let todayText = todayPoint?.costs.keys.sorted().first.map { currency in
+            "今日已花 \(currency) " + String(format: "%.3f", todayPoint?.costs[currency] ?? 0)
+        }
+        let parts = [todayText, avgText].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     private var routingEditor: some View {
         modelSettingsPage {
             Picker("分配方式", selection: $model.modelRoutingMode) {
@@ -633,9 +667,15 @@ struct SettingsTabContent: View {
                 taskTemplates
             }
             if model.modelRoutingMode == .unified {
-                SettingsDisclosure("预算") {
-                    SettingsField("每日预算", text: $model.dailyBudget, placeholder: "留空表示不限制", id: "model-daily")
-                    SettingsField("每月预算", text: $model.monthlyBudget, placeholder: "留空表示不限制", id: "model-monthly")
+                SettingsDisclosure("预算与限额") {
+                    BudgetLimitFields(
+                        dailyBudget: $model.dailyBudget,
+                        monthlyBudget: $model.monthlyBudget,
+                        dailyTokenLimit: $model.dailyTokenLimit,
+                        dailyRequestLimit: $model.dailyRequestLimit,
+                        throttleMode: $model.budgetThrottleMode,
+                        contextSummary: budgetContextSummary
+                    )
                 }
             }
         }

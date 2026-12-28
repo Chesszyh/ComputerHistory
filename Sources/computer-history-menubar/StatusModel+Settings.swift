@@ -251,6 +251,9 @@ extension StatusModel {
             editingGroupID = groups.primaryGroupID
             dailyBudget = groups.dailyBudget.map(String.init(describing:)) ?? ""
             monthlyBudget = groups.monthlyBudget.map(String.init(describing:)) ?? ""
+            dailyTokenLimit = groups.dailyTokenLimit.map(String.init) ?? ""
+            dailyRequestLimit = groups.dailyRequestLimit.map(String.init) ?? ""
+            budgetThrottleMode = groups.budgetThrottleMode ?? .hardStop
             modelConfigurationLoaded = true
         } catch {
             modelSettingsError = fileFeedback(error, file: "model.json")
@@ -457,6 +460,15 @@ extension StatusModel {
         return value
     }
 
+    private func positiveLimit(_ text: String, label: String) throws -> Int? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return nil }
+        guard let value = Int(trimmed), value > 0 else {
+            throw ConfigurationInputError.invalid("\(label)请填写正整数，或留空表示不限制。")
+        }
+        return value
+    }
+
     // MARK: - 保存配置、提示词与时间线重算
 
     func saveModelConfiguration() {
@@ -495,6 +507,9 @@ extension StatusModel {
                 fallbackGroupID: fallbackGroupID.isEmpty ? nil : fallbackGroupID,
                 dailyBudget: modelBudget(dailyBudget),
                 monthlyBudget: modelBudget(monthlyBudget),
+                dailyTokenLimit: positiveLimit(dailyTokenLimit, label: "每日 Token 上限"),
+                dailyRequestLimit: positiveLimit(dailyRequestLimit, label: "每日请求次数上限"),
+                budgetThrottleMode: budgetThrottleMode,
                 endpoints: endpoints,
                 templates: modelTaskTemplates.isEmpty ? nil : modelTaskTemplates,
                 activeTemplateID: modelRoutingMode == .template ? selectedTaskTemplateID : nil,
@@ -514,6 +529,7 @@ extension StatusModel {
                 modelEndpoints[index].removesAPIKey = false
             }
             try settings.save(root: root)
+            activeModelSettings = try? settings.resolved()
             modelSettingsError = nil
             modelSettingsMessage = "已保存，下一次总结使用所选模型"
         } catch {
@@ -572,7 +588,26 @@ extension StatusModel {
             savedTimelineMode = timelineMode
             timelineSettingsError = nil
             timelineSettingsMessage = "模式已保存"
+            timelinePreflightToday = ""
+            timelinePreflightAll = ""
             showsTimelineRecalculation = true
+            let targetRoot = root
+            let todayKey = DateFormatting.day(Date())
+            Task { [weak self] in
+                let result = await Task.detached(priority: .utility) {
+                    let pricing = (try? ModelSettings.load(root: targetRoot))?.pricing
+                    let today = "当天" + SummaryPreflightEstimator.estimateTimeline(
+                        root: targetRoot, day: todayKey, pricing: pricing
+                    ).summaryText
+                    let all = "全部" + SummaryPreflightEstimator.estimateTimeline(
+                        root: targetRoot, day: nil, pricing: pricing
+                    ).summaryText
+                    return (today, all)
+                }.value
+                guard let self, !self.stopped else { return }
+                self.timelinePreflightToday = result.0
+                self.timelinePreflightAll = result.1
+            }
             refreshSlow()
         } catch {
             timelineSettingsError = fileFeedback(error, file: "summary.json", saving: true)

@@ -48,15 +48,27 @@ struct SettingsField: View {
     }
 }
 
-/// 每百万 token 单价填写组。
+/// 每百万 token 单价填写组（内置常见模型参考单价预设）。
 struct PricingFields: View {
     @Binding var draft: PricingDraft
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("单价按每百万 token 填写；token 是模型计费的文本单位。")
-                .font(DesignTokens.Typography.caption)
-                .foregroundStyle(.secondary)
+            HStack {
+                Text("单价按每百万 token 填写（预设快照：\(ModelPricingPreset.snapshotDate)）。")
+                    .font(DesignTokens.Typography.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Menu("参考预设") {
+                    ForEach(ModelPricingPreset.all) { preset in
+                        Button(preset.name) {
+                            draft = PricingDraft(preset.pricing)
+                        }
+                    }
+                }
+                .controlSize(.small)
+                .fixedSize()
+            }
             SettingsField("币种", text: $draft.currency, placeholder: "CNY 或 USD", id: "pricing-currency")
             SettingsField("输入单价", text: $draft.input, placeholder: "0", id: "pricing-input")
             SettingsField("缓存输入单价", text: $draft.cachedInput, placeholder: "0", id: "pricing-cache")
@@ -379,11 +391,29 @@ struct TaskTemplateForm: View {
                             ForEach(models) { Text($0.name).tag($0.id) }
                         }
                     }
-                    SettingsDisclosure("预算") {
-                        TextField("每日预算", value: $draft.dailyBudget, format: .number)
-                            .textFieldStyle(.roundedBorder)
-                        TextField("每月预算", value: $draft.monthlyBudget, format: .number)
-                            .textFieldStyle(.roundedBorder)
+                    SettingsDisclosure("预算与限额") {
+                        BudgetLimitFields(
+                            dailyBudget: Binding(
+                                get: { draft.dailyBudget.map(String.init(describing:)) ?? "" },
+                                set: { draft.dailyBudget = Double($0.trimmingCharacters(in: .whitespaces)) }
+                            ),
+                            monthlyBudget: Binding(
+                                get: { draft.monthlyBudget.map(String.init(describing:)) ?? "" },
+                                set: { draft.monthlyBudget = Double($0.trimmingCharacters(in: .whitespaces)) }
+                            ),
+                            dailyTokenLimit: Binding(
+                                get: { draft.dailyTokenLimit.map(String.init) ?? "" },
+                                set: { draft.dailyTokenLimit = Int($0.trimmingCharacters(in: .whitespaces)) }
+                            ),
+                            dailyRequestLimit: Binding(
+                                get: { draft.dailyRequestLimit.map(String.init) ?? "" },
+                                set: { draft.dailyRequestLimit = Int($0.trimmingCharacters(in: .whitespaces)) }
+                            ),
+                            throttleMode: Binding(
+                                get: { draft.budgetThrottleMode ?? .hardStop },
+                                set: { draft.budgetThrottleMode = $0 }
+                            )
+                        )
                     }
                 }
                 .padding(14)

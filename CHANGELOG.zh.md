@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- 升级 Token 计费与预算透明度：透传响应 `usage.cost` / `total_cost` 并区分“实报”与“估算”口径；新增无需单价即可生效的 `dailyTokenLimit` 与 `dailyRequestLimit`、80% 按日去重软提醒及分级限流策略（`hard_stop` / `preserve_reports` / `fallback_model`）；将 `ModelBudgetIndex` 升级为 `.budget-index-v2`，新增 `ModelUsageAnalytics`、`ModelPricingPreset` 与 `SummaryPreflightEstimator`，并在用量面板与设置页补充缓存命中率、思考占比、按任务/浪费拆解、7/30 天趋势、预算进度条与连续费用未知告警。
+- 重构报告分批策略（`ReportBatching.swift`）：新增可选 `contextWindowTokens` 动态计算单批上限，按自然段落边界切分，Map 与 Reduce 阶段改为剥离批号与预览状态行的内容哈希缓存，遇上下文超限自动二分拆分（最多 6 层），Map 阶段受控并发（最多 2），并在 `ActivityReport.generationStats` 记录耗时、请求数、缓存命中与 Token。
 - `SandboxedAgentSummarizer` 解析外部 Agent 可执行文件的符号链接真实路径，同时保持 `$HOME` 读写隔离；在 `docs/privacy.md` 记录托管于 `$HOME` 内的外部 CLI 包装器在 `sandbox-exec` 下的实测边界。
 - 新增默认关闭（`0`）的全类别数据保留策略（`requestsMaxAgeDays`、`requestsMaxTotalBytes`、`memoriesMaxAgeDays`、`reportsMaxAgeDays`、`behaviorRollupMaxAgeDays`）、`DataRetentionPruner`、`BehaviorRollup.prune`、`computer-history prune` 与监督进程每小时清理；清理请求台账时始终保护当月与存活中记录并同步剔除 `ModelBudgetIndex` 已删条目。GitHub 备份新增可配置频率（`hourly` / `6h` / `daily` / `weekly` / `manual`），并拆分 `RetentionAndBackupSettingsViews.swift` 保持 `SettingsPane.swift` 精简。
 - 新增高风险第 4 档外发隐私级别 `unredacted_full`（菜单栏切换需二次确认告警），并在 `DeepSeekClient`、`SummaryCommands` 与 `SandboxedAgentSummarizer` 统一强制执行 `local_only` 与外发脱敏；本地级联清除同步移除 `exports/weekly/*.md` 并显式提示远端 GitHub 备份边界，新增 `backup --prune-removed`（以普通新提交移除当前树已删归档、不强推不改写历史），并在 `docs/privacy.md` 记录保留 FileVault + `0o600` 而非应用层加密的取舍。
