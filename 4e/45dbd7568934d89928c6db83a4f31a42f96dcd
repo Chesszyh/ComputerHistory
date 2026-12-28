@@ -1,0 +1,36 @@
+CHANGELOG.md
+  h_a0b60935de1168 5-7
+CHANGELOG.zh.md
+  h_a0b60935de1168 5-7
+Sources/ComputerHistoryCore/Models/DeepSeekClient.swift
+  h_a0b60935de1168 36-37,43-44,588-599,601-619,644
+Sources/ComputerHistoryCore/Storage/HistoryClearer.swift
+  h_a0b60935de1168 46,117-123,371,381-384,389-394,398-401
+Sources/ComputerHistoryCore/Summaries/SandboxedAgentSummarizer.swift
+  h_a0b60935de1168 19,32-33,157-160,162-175,221-228
+Sources/ComputerHistoryCore/Summaries/SummarySettings.swift
+  h_a0b60935de1168 18,25-38
+Sources/computer-history-menubar/PrivacyGovernanceViews.swift
+  h_a0b60935de1168 7-21,25,31-39,42-47,143-145,287-306,345,382-387
+Sources/computer-history-menubar/StatusModel+Timeline.swift
+  h_a0b60935de1168 115,123,136-143
+Sources/computer-history/SummaryCommands.swift
+  h_a0b60935de1168 100-106,462-463
+Tests/ComputerHistoryCoreTests/OutboundPrivacyAndBackupClearTests.swift
+  h_a0b60935de1168 1-292
+docs/privacy.md
+  h_a0b60935de1168 61-64
+scripts/test-reports.py
+  h_a0b60935de1168 239-252,255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4e45dbd7568934d89928c6db83a4f31a42f96dcd",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
