@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- 统一历史查询一致性：`SearchIndex`（schema v3 + `overlay_stamp`）、`computer-history search`、MCP `history_search` 与 `skills/computerhistory-recall/scripts/query_history.py` 默认应用菜单栏手动编辑、离开备注（`kind=away`、`evidence=user_away_note`）、任务改名、置顶、归属纠错与删除状态，并支持 `--raw` / `include_raw: true` 跳过覆盖层查回原始缓存。将 QQ 取材与 ChatGPT 按钮过滤特判抽至 `ActivityEvidenceAppAdapters.swift`，并移除未使用的 `showsRuntimeDetails`、`showsSettings`、`PanelIconButtonStyle`、`InlineLinkButtonStyle` 与 `DesignTokens.Spacing.xl`。
 - 支持为“离开电脑”时段卡片填写自定义备注（`away:<epoch>`，保存在 `timeline-edits.json`，提供吃饭／开会／午休／外出／休息快捷标签、可选补充说明、复制与恢复默认，不改动原始 `away.json` 与事件记录）；将 `HistoryScrollObserver` 拆至 `TimelineScrollObserver.swift` 以控制 `TimelineViews.swift` 行数。
 - 在 `PermissionSetupPane` 现有滚动区内新增零配置首启引导（`OnboardingPresets.swift`），提供“先纯本地体验（无需 API Key）”开关与常见敏感应用／银行支付域名一键勾除，增量合并配置且不覆盖老用户既有规则。
 - 升级 Token 计费与预算透明度：透传响应 `usage.cost` / `total_cost` 并区分“实报”与“估算”口径；新增无需单价即可生效的 `dailyTokenLimit` 与 `dailyRequestLimit`、80% 按日去重软提醒及分级限流策略（`hard_stop` / `preserve_reports` / `fallback_model`）；将 `ModelBudgetIndex` 升级为 `.budget-index-v2`，新增 `ModelUsageAnalytics`、`ModelPricingPreset` 与 `SummaryPreflightEstimator`，并在用量面板与设置页补充缓存命中率、思考占比、按任务/浪费拆解、7/30 天趋势、预算进度条与连续费用未知告警。

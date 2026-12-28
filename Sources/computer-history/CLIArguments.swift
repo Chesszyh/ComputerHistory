@@ -149,8 +149,8 @@ func printUsage() {
       computer-history index [--rebuild] [--out <目录>]
                                             同步或重建本地 SQLite FTS5 检索索引
       computer-history search [--query <词>] [--from yyyy-MM-dd] [--to yyyy-MM-dd]
-                              [--app <应用>] [--source summaries|long_term|all] [--limit N] [--format text|json]
-                                            查询派生本地检索索引
+                              [--app <应用>] [--source summaries|long_term|all] [--raw] [--limit N] [--format text|json]
+                                            查询派生本地检索索引（--raw 忽略菜单栏编辑、备注与删除）
       computer-history diagnose [--redact] [--file <路径>] [--copy] [--out <目录>]
                                             生成不含正文、标题、URL 与密钥的脱敏诊断摘要
       computer-history memory-consolidate [--extract] [--sleep] [--dry-run] [--day yyyy-MM-dd]

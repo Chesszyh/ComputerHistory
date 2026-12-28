@@ -111,7 +111,7 @@ public enum ActivityEvidence {
         if let keyboard = event.keyboard {
             if let text = keyboard.text,
                !text.isEmpty,
-               (keyboard.textEvidence == .editedValue || !isChatChrome(text, app: app)),
+               (keyboard.textEvidence == .editedValue || !ActivityEvidenceAppAdapters.isChromeNoise(text, app: app)),
                !(keyboard.target?.placeholder == text && keyboard.textEvidence != .editedValue),
                !replaced.contains("\(segmentID)#\(event.id)") {
                 let label = keyboard.textEvidence == .editedValue ? "编辑片段" : "控件变化"
@@ -133,7 +133,7 @@ public enum ActivityEvidence {
         }
         if let target = event.mouse?.target {
             if let label = [target.title, target.description].compactMap({ $0 }).first,
-               !isChatChrome(label, app: app) {
+               !ActivityEvidenceAppAdapters.isChromeNoise(label, app: app) {
                 let action = event.kind == .mouseScroll ? "浏览滚动" : "点击"
                 facts.append("\(action)：\(MemoryWriter.truncate(label, characterBudget == nil ? Int.max : 100))")
                 hasContent = true
@@ -149,21 +149,18 @@ public enum ActivityEvidence {
                 ax,
                 limit: characterBudget == nil ? Int.max : 1400,
                 includeChanges: characterBudget == nil
-            ).filter { !isChatChrome($0, app: app) }
+            ).filter { !ActivityEvidenceAppAdapters.isChromeNoise($0, app: app) }
             let nodes = values.map { value in
                 ax.source == "window_ocr" && value.hasPrefix("Value: ") ? String(value.dropFirst(7)) : value
             }
             selectedNodes = nodes
-            if app.bundleIdentifier == "com.tencent.qq" {
-                let qq = qqEvidence(ax)
-                if let title = qq.title { facts.append("会话标题：" + title) }
-                if let recipient = qq.recipient {
-                    facts.append("QQ 提示：我戳了戳「" + recipient + "」")
-                    priority = 2
-                }
+            let extra = ActivityEvidenceAppAdapters.supplementalFacts(for: ax, app: app)
+            if !extra.facts.isEmpty {
+                facts.append(contentsOf: extra.facts)
+                priority = max(priority, extra.priorityBoost)
             }
             // 同一窗口的联系人列表常已出现过人名。短更新整条去重，避免只剩消息或动作。
-            if chatBundles.contains(app.bundleIdentifier ?? ""),
+            if ActivityEvidenceAppAdapters.chatConversationBundles.contains(app.bundleIdentifier ?? ""),
                nodes.count > 1,
                nodes.reduce(0, { $0 + $1.utf8.count }) <= 480 {
                 selectedNodes = [nodes.joined(separator: "；")]
@@ -220,44 +217,6 @@ public enum ActivityEvidence {
             if !fresh.isEmpty { text += "\n界面显示：" + fresh.joined(separator: "；") }
             return text + "\n\n"
         }.joined()
-    }
-
-    private static let chatBundles: Set<String> = [
-        "com.tencent.qq", "com.tencent.xinWeChat", "com.tdesktop.Telegram", "net.whatsapp.WhatsApp"
-    ]
-
-    private static func qqEvidence(_ ax: EventStreamAXTree) -> (title: String?, recipient: String?) {
-        guard ax.source == nil, ax.text.contains("在线状态") || ax.text.contains("我戳了戳") else { return (nil, nil) }
-        let continuations = Set(ax.continuationLineIndices ?? [])
-        var button: (depth: Int, name: String)?
-        var title: String?
-        var pokeDepth: Int?
-        for (index, raw) in AXTextParser.rawLines(ax.text).enumerated() {
-            guard !continuations.contains(index),
-                  case let .element(marker, depth, .some, role, detail) = AXTextParser.parseLine(String(raw), mode: ax.mode),
-                  marker != "-" else {
-                pokeDepth = nil
-                button = nil
-                continue
-            }
-            let value = detail ?? ""
-            if depth == pokeDepth, marker == "+", role == "文本", value.hasPrefix("Value: ") {
-                let name = String(value.dropFirst("Value: ".count))
-                if !name.isEmpty { return (title, name) }
-            }
-            pokeDepth = marker == "+" && role == "文本" && value == "Value: 我戳了戳" ? depth : nil
-            // 私聊标题按钮与在线状态同级，名称中的表情可能另有子节点。
-            if let previous = button, depth <= previous.depth {
-                if depth == previous.depth, role == "按钮", value.hasPrefix("Description: 在线状态") {
-                    title = previous.name
-                }
-                button = nil
-            }
-            if role == "按钮", value.hasPrefix("Description: "), !value.hasPrefix("Description: 在线状态") {
-                button = (depth, String(value.dropFirst("Description: ".count)))
-            }
-        }
-        return (title, nil)
     }
 
     private static func compactMaterial(_ observations: [Observation], budget: Int) -> String {
@@ -389,14 +348,7 @@ public enum ActivityEvidence {
     }
 
     static func isChatChrome(_ text: String, app: EventStreamApp) -> Bool {
-        let chatApps = ["com.google.Chrome", "com.openai.chat", "com.openai.codex"]
-        guard chatApps.contains(app.bundleIdentifier ?? "") else { return false }
-        let value = text.replacingOccurrences(
-            of: #"^(?:Title|Value|Description|Placeholder):\s*"#,
-            with: "",
-            options: .regularExpression
-        ).filter { !$0.isWhitespace }
-        return ["询问ChatGPT", "询问ChatGPT…", "询问ChatGPT...", "重新生成回复", "回答已完成"].contains(value)
+        ActivityEvidenceAppAdapters.isChromeNoise(text, app: app)
     }
 
     static func summary(in text: String, limit: Int = 1800) -> String {

@@ -319,11 +319,19 @@ enum MaintenanceCommands {
         let root = cli.outputRoot()
         let zone = cli.value(of: "--timezone").flatMap(TimeZone.init(identifier:)) ?? .current
         let source = cli.value(of: "--source") ?? "summaries"
+        let includeRaw = cli.has("--raw")
         let kinds: Set<String>
         switch source {
-        case "summaries": kinds = ["memory", "narrative", "daily", "weekly"]
-        case "long_term": kinds = ["long_term"]
-        case "all": kinds = ["memory", "narrative", "daily", "weekly", "long_term"]
+        case "summaries":
+            kinds = includeRaw
+                ? ["memory", "narrative", "daily", "weekly"]
+                : ["memory", "narrative", "daily", "weekly", "away"]
+        case "long_term":
+            kinds = ["long_term"]
+        case "all":
+            kinds = includeRaw
+                ? ["memory", "narrative", "daily", "weekly", "long_term"]
+                : ["memory", "narrative", "daily", "weekly", "away", "long_term"]
         default:
             warn("--source 只支持 summaries、long_term 或 all。")
             exit(1)
@@ -336,7 +344,8 @@ enum MaintenanceCommands {
             app: cli.value(of: "--app"),
             kinds: kinds,
             limit: limit,
-            timeZone: zone
+            timeZone: zone,
+            includeRaw: includeRaw
         )
         do {
             let hits = try SearchIndex.search(root: root, query: query)

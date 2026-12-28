@@ -261,6 +261,89 @@ class RecallTests(unittest.TestCase):
         self.assertIn("No matching records", empty)
         self.assertIn("--root", self.run_query("--help", json_output=False).stdout)
 
+    def test_timeline_overlays_and_raw_opt_out(self):
+        self.memory(body="原始记忆内容")
+        self.narrative()
+        self.json("timeline-deletions.json", {"ids": ["memory:2020-01-01T16-00-00Z-aBcD-10min-memory-summary.md"]})
+        self.json("timeline-edits.json", {
+            "entries": {
+                "narrative:item-one": {"title": "手改讨论标题", "summary": "更新后的结论"},
+                "away:1577923200": {"title": "午休离开", "summary": "散步和吃饭"},
+            },
+            "taskTitles": {},
+        })
+        self.assertEqual(self.run_query("--query", "原始记忆内容")["matched"], 0)
+        self.assertEqual(self.run_query("--query", "原始记忆内容", "--raw")["matched"], 1)
+        edited = self.run_query("--query", "手改讨论标题")
+        self.assertEqual(edited["matched"], 1)
+        self.assertTrue(edited["results"][0].get("manual_edited"))
+        self.assertEqual(self.run_query("--query", "手改讨论标题", "--raw")["matched"], 0)
+        away = self.run_query("--query", "午休离开")
+        self.assertEqual(away["matched"], 1)
+        self.assertEqual(away["results"][0]["kind"], "away")
+        self.assertEqual(away["results"][0]["evidence"], "user_away_note")
+        self.assertEqual(self.run_query("--query", "午休离开", "--raw")["matched"], 0)
+
+    def test_sqlite_v3_fast_path_respects_overlays(self):
+        self.narrative()
+        self.json("timeline-edits.json", {
+            "entries": {
+                "narrative:item-one": {"title": "索引手改标题", "summary": "快速路径验证"},
+                "away:1577923200": {"title": "开会离开", "summary": "评审会议"},
+            },
+        })
+        db_path = self.root / "search-index.sqlite"
+        def stamp(p):
+            st = p.stat()
+            return f"{st.st_size}:{st.st_mtime_ns}:{st.st_ino}"
+        overlay_files = ("timeline-edits.json", "timeline-corrections.json", "timeline-deletions.json", "away.json", "summary.json")
+        overlay_stamp = "|".join(stamp(self.root / n) if (self.root / n).exists() else "" for n in overlay_files)
+        import sqlite3
+        conn = sqlite3.connect(db_path)
+        conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        conn.execute("CREATE TABLE indexed_files (source_path TEXT PRIMARY KEY, stamp TEXT NOT NULL)")
+        conn.execute(
+            "CREATE TABLE documents (doc_id TEXT PRIMARY KEY, kind TEXT NOT NULL, source_path TEXT NOT NULL, "
+            "started_at REAL NOT NULL, ended_at REAL NOT NULL, local_date TEXT NOT NULL, title TEXT NOT NULL, "
+            "apps TEXT NOT NULL, projects TEXT NOT NULL, topics TEXT NOT NULL, identifiers TEXT NOT NULL, "
+            "references_text TEXT NOT NULL, generation TEXT NOT NULL, evidence TEXT NOT NULL, body TEXT NOT NULL, "
+            "stamp TEXT NOT NULL, content_hash TEXT NOT NULL DEFAULT '', task_title TEXT NOT NULL DEFAULT '', "
+            "pinned INTEGER NOT NULL DEFAULT 0, manual_edited INTEGER NOT NULL DEFAULT 0)"
+        )
+        conn.execute(
+            "CREATE VIRTUAL TABLE documents_fts USING fts5("
+            "title, apps, projects, topics, identifiers, references_text, body, task_title, "
+            "content='documents', content_rowid='rowid', tokenize='unicode61')"
+        )
+        conn.execute("INSERT INTO meta VALUES ('schema_version', '3')")
+        conn.execute("INSERT INTO meta VALUES ('overlay_stamp', ?)", (overlay_stamp,))
+        for rel in ("narrative.json", "timeline-edits.json"):
+            conn.execute("INSERT INTO indexed_files VALUES (?, ?)", (rel, stamp(self.root / rel)))
+        conn.execute(
+            "INSERT INTO documents VALUES ('narrative:item-one','narrative','narrative.json',1577898000,1577898000,"
+            "'2020-01-02','索引手改标题','com.example.dsh','','','','','manual','derived_narrative',"
+            "'索引手改标题\n快速路径验证','','h1','同步专项',1,1)"
+        )
+        conn.execute(
+            "INSERT INTO documents VALUES ('away:1577923200','away','timeline-edits.json',1577923200,1577925000,"
+            "'2020-01-02','开会离开','','','','','','manual','user_away_note',"
+            "'开会离开\n评审会议','','h2','',0,1)"
+        )
+        conn.execute("INSERT INTO documents_fts(documents_fts) VALUES('rebuild')")
+        conn.commit()
+        conn.close()
+
+        fast = self.run_query("--query", "索引手改标题")
+        self.assertEqual(fast["matched"], 1)
+        self.assertEqual(fast["results"][0]["task_title"], "同步专项")
+        self.assertTrue(fast["results"][0]["pinned"])
+        self.assertTrue(fast["results"][0]["manual_edited"])
+        raw = self.run_query("--query", "索引手改标题", "--raw")
+        self.assertEqual(raw["matched"], 0)
+        away = self.run_query("--query", "开会离开")
+        self.assertEqual(away["matched"], 1)
+        self.assertEqual(away["results"][0]["kind"], "away")
+
 
 if __name__ == "__main__":
     unittest.main()

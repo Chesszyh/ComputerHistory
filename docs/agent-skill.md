@@ -88,11 +88,11 @@ python3 skills/computerhistory-recall/scripts/query_history.py --help
 
 记忆按照 `MemoryWriter.fileName`／`MemoryIndex.parse` 的命名读取，支持旧的 UUID 后缀及当前文件名；只解析本项目生成的简单 frontmatter，不引入通用 YAML 解析器。此前上下文、用户特征及 Citations 引用小节不参与记忆正文匹配，避免把前驱活动归到当前时段。报告只查最终 `body` 与标题，不查完整 `material`。可读导出重复这些数据，本脚本不重复检索导出文件；也不读行为归档、请求台账、配置、日志、回收站或分批缓存。
 
-菜单栏会在自动叙述缓存上应用手动编辑、归属纠错、置顶和删除状态。脚本按表中来源查询，因此可能返回已在菜单栏隐藏的条目，标题和正文也可能与编辑后的显示不同。
+菜单栏会在自动叙述缓存上应用手动编辑、离开备注、归属纠错、任务改名、置顶和删除状态。脚本、`computer-history search` 与 MCP `history_search` 默认遵循这些状态（经 SQLite schema v3 `overlay_stamp` 或文件扫描叠加读取 `timeline-edits.json`、`timeline-corrections.json` 与 `timeline-deletions.json`，并包含类型为 `away`、证据类别为 `user_away_note` 的离开时段备注）；如需忽略菜单栏覆盖层并查看原始缓存，可传入 `--raw`（MCP 为 `"include_raw": true`）。
 
 事件字段依据 [EventStreamRecord](../Sources/ComputerHistoryCore/Storage/EventStreamModels.swift) 提取。压缩段遵循 [EventArchive.eventsURL](../Sources/ComputerHistoryCore/Storage/EventArchive.swift) 的“同段优先原文”规则，不重复返回原文及归档。支持带偏移／小数秒的 RFC3339（标准互联网时间格式）及旧版从 2001-01-01 UTC 起算的数值日期。可选字段缺失保留未知；损坏 JSON 行、非法时间戳及损坏归档产生有界警告并继续查其他记录。目录或文件无法读取则非零退出，指出路径和权限问题，不静默切换根目录。
 
-`derived_memory`、`derived_narrative`、`derived_report` 表示派生内容，仍可能有模型归纳错误；`recorded_event` 表示直接记录。`generation` 尽可能保留模型／事实／失败状态。时间线结果的 `generation` 为 `unknown`，源文件中的 `generationMode` 只记录归纳方式。窗口出现、控件变化、点击或 Enter 按键不单独证明完成、保存或发送，AX 差分及 OCR 文本也可能缺少上下文。回答应结合多条证据，把 Agent 自己的推断单独说明。
+`derived_memory`、`derived_narrative`、`derived_report` 表示派生内容，仍可能有模型归纳错误；`user_away_note` 表示用户填写的离开时段备注；`recorded_event` 表示直接记录。`generation` 尽可能保留模型／事实／失败状态。时间线结果的 `generation` 为 `unknown`（手动编辑后为 `manual`），源文件中的 `generationMode` 只记录归纳方式。窗口出现、控件变化、点击或 Enter 按键不单独证明完成、保存或发送，AX 差分及 OCR 文本也可能缺少上下文。回答应结合多条证据，把 Agent 自己的推断单独说明。
 
 ## 隐私边界与限制
 
@@ -100,7 +100,7 @@ python3 skills/computerhistory-recall/scripts/query_history.py --help
 
 选中的历史片段会进入当前 Agent 上下文；使用云端模型时，可能发送给相应模型服务。本地读取不能称为端到端本地处理，截断也不等于脱敏。Agent 只应提取回答需要的片段。其他采集与外发入口见[隐私说明](privacy.md)。
 
-查询优先走派生只读 SQLite FTS5（全文检索）索引 `search-index.sqlite`（schema v2 通过 `indexed_files` 校验文件时间戳一致后启用快路径，并在 SQL 层下推日期边界与纯 ASCII FTS5 `MATCH` 过滤；不一致或损坏时自动回退至文件顺序扫描），支持 `--source long_term` 查询长期记忆。大历史尤其压缩事件查询仍可能较慢，宜先查摘要再查事件。多文件读取不是事务快照，采集中尚未写完的末行可能被跳过。原始段可能已按保留策略删除，摘要和时间线也可能重复描述同一活动；它们不能当作相互独立的证据。无结果只说明给定范围未匹配，不证明没有活动。
+查询优先走派生只读 SQLite FTS5（全文检索）索引 `search-index.sqlite`（schema v3 通过 `indexed_files` 与 `overlay_stamp` 校验源文件和菜单栏覆盖层时间戳一致后启用快路径，并在 SQL 层下推日期边界与纯 ASCII FTS5 `MATCH` 过滤；不一致或损坏时自动回退至文件顺序扫描），支持 `--source long_term` 查询长期记忆与 `--raw` 跳过覆盖层。大历史尤其压缩事件查询仍可能较慢，宜先查摘要再查事件。多文件读取不是事务快照，采集中尚未写完的末行可能被跳过。原始段可能已按保留策略删除，摘要和时间线也可能重复描述同一活动；它们不能当作相互独立的证据。无结果只说明给定范围未匹配，不证明没有活动。
 
 ## 本地只读 MCP Server
 
@@ -110,4 +110,4 @@ python3 skills/computerhistory-recall/scripts/query_history.py --help
 computer-history mcp --out ~/.computer-history
 ```
 
-暴露 5 个工具：`history_status`、`history_search`（摘录以 `<<<BEGIN/END UNTRUSTED OBSERVED EVIDENCE>>>` 包裹）、`history_insights`、`history_pause` 与 `history_resume`。刻意不暴露 `clear` 或密钥读取能力。
+暴露 5 个工具：`history_status`、`history_search`（默认尊重菜单栏编辑、离开备注、置顶、纠错与删除，支持 `include_raw: true`；摘录以 `<<<BEGIN/END UNTRUSTED OBSERVED EVIDENCE>>>` 包裹）、`history_insights`、`history_pause` 与 `history_resume`。刻意不暴露 `clear` 或密钥读取能力。

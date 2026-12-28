@@ -249,14 +249,10 @@ final class StatusModel: ObservableObject {
     @Published var timelineGroups: [TrayTimelineGroup] = []
     var allTimelineGroups: [TrayTimelineGroup] = []
 
-    /// 运行状态区的展开状态。默认收起——它是排查用的，不是日常要看的信息。
-    @Published var showsRuntimeDetails = false
     /// 运行开关（记录 / 总结）。
     @Published var control: CollectorControl
     /// 登录自启动是否已登记。
     @Published var loginItemEnabled: Bool
-    /// 设置区展开状态。
-    @Published var showsSettings = false
     /// 刚复制过的那一条。按条目记录——共用一个布尔会让所有行同时显示对勾。
     @Published var copiedItemID: String?
     /// 刚复制过全文。

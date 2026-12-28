@@ -8,7 +8,7 @@ import SQLite3
 /// 不纳入 GitHub 备份，也不受原始段清理策略影响。
 public enum SearchIndex {
     public static let fileName = "search-index.sqlite"
-    public static let schemaVersion = "2"
+    public static let schemaVersion = "3"
     private static let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     public struct SyncResult: Sendable, Equatable {
@@ -31,6 +31,7 @@ public enum SearchIndex {
         public var kinds: Set<String>
         public var limit: Int
         public var timeZone: TimeZone
+        public var includeRaw: Bool
 
         public init(
             terms: [String] = [],
@@ -39,7 +40,8 @@ public enum SearchIndex {
             app: String? = nil,
             kinds: Set<String> = [],
             limit: Int = 8,
-            timeZone: TimeZone = .current
+            timeZone: TimeZone = .current,
+            includeRaw: Bool = false
         ) {
             self.terms = terms
             self.fromDay = fromDay
@@ -48,6 +50,7 @@ public enum SearchIndex {
             self.kinds = kinds
             self.limit = min(max(1, limit), 50)
             self.timeZone = timeZone
+            self.includeRaw = includeRaw
         }
     }
 
@@ -64,9 +67,46 @@ public enum SearchIndex {
         public var evidence: String
         public var snippet: String
         public var score: Int
+        public var taskTitle: String?
+        public var pinned: Bool?
+        public var manualEdited: Bool?
+
+        public init(
+            docID: String,
+            kind: String,
+            sourcePath: String,
+            timestamp: Date,
+            localDate: String,
+            title: String,
+            apps: [String],
+            projects: [String],
+            generation: String,
+            evidence: String,
+            snippet: String,
+            score: Int,
+            taskTitle: String? = nil,
+            pinned: Bool? = nil,
+            manualEdited: Bool? = nil
+        ) {
+            self.docID = docID
+            self.kind = kind
+            self.sourcePath = sourcePath
+            self.timestamp = timestamp
+            self.localDate = localDate
+            self.title = title
+            self.apps = apps
+            self.projects = projects
+            self.generation = generation
+            self.evidence = evidence
+            self.snippet = snippet
+            self.score = score
+            self.taskTitle = taskTitle
+            self.pinned = pinned
+            self.manualEdited = manualEdited
+        }
     }
 
-    private struct DocumentRow {
+    struct DocumentRow {
         var docID: String
         var kind: String
         var sourcePath: String
@@ -83,11 +123,15 @@ public enum SearchIndex {
         var evidence: String
         var body: String
         var stamp: String
+        var taskTitle: String = ""
+        var pinned: Bool = false
+        var manualEdited: Bool = false
         var contentHash: String {
             let fields = [
                 kind, sourcePath, String(startedAt), String(endedAt), localDate,
                 title, apps, projects, topics, identifiers, referencesText,
-                generation, evidence, body,
+                generation, evidence, body, taskTitle,
+                pinned ? "1" : "0", manualEdited ? "1" : "0",
             ].joined(separator: "\u{1F}")
             let digest = SHA256.hash(data: Data(fields.utf8))
             return digest.prefix(8).map { String(format: "%02x", $0) }.joined()
@@ -130,7 +174,10 @@ public enum SearchIndex {
         evidence TEXT NOT NULL,
         body TEXT NOT NULL,
         stamp TEXT NOT NULL,
-        content_hash TEXT NOT NULL DEFAULT ''
+        content_hash TEXT NOT NULL DEFAULT '',
+        task_title TEXT NOT NULL DEFAULT '',
+        pinned INTEGER NOT NULL DEFAULT 0,
+        manual_edited INTEGER NOT NULL DEFAULT 0
     )
     """
 
@@ -138,7 +185,7 @@ public enum SearchIndex {
 
     private static let ftsSQL = """
     CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(
-        title, apps, projects, topics, identifiers, references_text, body,
+        title, apps, projects, topics, identifiers, references_text, body, task_title,
         content='documents', content_rowid='rowid', tokenize='unicode61'
     )
     """
@@ -147,36 +194,36 @@ public enum SearchIndex {
         """
         CREATE TRIGGER IF NOT EXISTS documents_ai AFTER INSERT ON documents BEGIN
             INSERT INTO documents_fts(
-                rowid, title, apps, projects, topics, identifiers, references_text, body
+                rowid, title, apps, projects, topics, identifiers, references_text, body, task_title
             ) VALUES (
                 new.rowid, new.title, new.apps, new.projects, new.topics,
-                new.identifiers, new.references_text, new.body
+                new.identifiers, new.references_text, new.body, new.task_title
             );
         END
         """,
         """
         CREATE TRIGGER IF NOT EXISTS documents_ad AFTER DELETE ON documents BEGIN
             INSERT INTO documents_fts(
-                documents_fts, rowid, title, apps, projects, topics, identifiers, references_text, body
+                documents_fts, rowid, title, apps, projects, topics, identifiers, references_text, body, task_title
             ) VALUES (
                 'delete', old.rowid, old.title, old.apps, old.projects, old.topics,
-                old.identifiers, old.references_text, old.body
+                old.identifiers, old.references_text, old.body, old.task_title
             );
         END
         """,
         """
         CREATE TRIGGER IF NOT EXISTS documents_au AFTER UPDATE ON documents BEGIN
             INSERT INTO documents_fts(
-                documents_fts, rowid, title, apps, projects, topics, identifiers, references_text, body
+                documents_fts, rowid, title, apps, projects, topics, identifiers, references_text, body, task_title
             ) VALUES (
                 'delete', old.rowid, old.title, old.apps, old.projects, old.topics,
-                old.identifiers, old.references_text, old.body
+                old.identifiers, old.references_text, old.body, old.task_title
             );
             INSERT INTO documents_fts(
-                rowid, title, apps, projects, topics, identifiers, references_text, body
+                rowid, title, apps, projects, topics, identifiers, references_text, body, task_title
             ) VALUES (
                 new.rowid, new.title, new.apps, new.projects, new.topics,
-                new.identifiers, new.references_text, new.body
+                new.identifiers, new.references_text, new.body, new.task_title
             );
         END
         """,
@@ -214,7 +261,11 @@ public enum SearchIndex {
         defer { sqlite3_close(handle) }
 
         let existingStamps = try loadExistingStamps(handle)
+        let existingOverlayStamp = try? readMeta(handle, key: "overlay_stamp")
+        let currentOverlayStamp = overlayStampString(root: root)
+        let overlayChanged = didRebuild || existingOverlayStamp != currentOverlayStamp
         let sourceFiles = discoverSourceFiles(root: root)
+        let overlay = loadOverlayContext(root: root)
         var indexed = 0
         var removed = 0
 
@@ -227,7 +278,12 @@ public enum SearchIndex {
                 removed += 1
             }
             for (relPath, info) in sourceFiles.sorted(by: { $0.key < $1.key }) {
-                if !didRebuild && existingStamps[relPath] == info.stamp {
+                let affectedByOverlay = overlayChanged && (
+                    relPath == "narrative.json"
+                        || relPath == "timeline-edits.json"
+                        || relPath.hasPrefix("memories/")
+                )
+                if !didRebuild && !affectedByOverlay && existingStamps[relPath] == info.stamp {
                     continue
                 }
                 let docs = parseDocuments(
@@ -235,7 +291,8 @@ public enum SearchIndex {
                     relativePath: relPath,
                     fileURL: info.url,
                     stamp: info.stamp,
-                    timeZone: timeZone
+                    timeZone: timeZone,
+                    overlay: overlay
                 )
                 let changed = try syncFileDocuments(
                     handle,
@@ -247,6 +304,7 @@ public enum SearchIndex {
                 try upsertIndexedFile(handle, sourcePath: relPath, stamp: info.stamp)
             }
             try setMeta(handle, key: "schema_version", value: schemaVersion)
+            try setMeta(handle, key: "overlay_stamp", value: currentOverlayStamp)
             try setMeta(handle, key: "updated_at", value: EventStreamJSON.timestampString(from: Date()))
             try exec(handle, "COMMIT")
         } catch {
@@ -258,6 +316,9 @@ public enum SearchIndex {
     }
 
     public static func search(root: URL, query: Query) throws -> [Hit] {
+        if query.includeRaw {
+            return searchRaw(root: root, query: query)
+        }
         let dbURL = fileURL(root: root)
         if !FileManager.default.fileExists(atPath: dbURL.path) {
             try sync(root: root, rebuild: false, timeZone: query.timeZone)
@@ -266,7 +327,7 @@ public enum SearchIndex {
         defer { sqlite3_close(handle) }
 
         let activeKinds = query.kinds.isEmpty
-            ? Set(["memory", "narrative", "daily", "weekly"])
+            ? Set(["memory", "narrative", "daily", "weekly", "away"])
             : query.kinds
         let trimmedTerms = query.terms
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
@@ -278,6 +339,13 @@ public enum SearchIndex {
             kinds: activeKinds,
             ftsQuery: useFTS ? trimmedTerms.map { "\"\($0)\"" }.joined(separator: " OR ") : nil
         )
+        return scoreAndSortRows(rows, query: query)
+    }
+
+    static func scoreAndSortRows(_ rows: [DocumentRow], query: Query) -> [Hit] {
+        let trimmedTerms = query.terms
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty }
         let appFilter = query.app?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
         var scored: [(score: Int, time: Double, hit: Hit)] = []
@@ -294,7 +362,7 @@ public enum SearchIndex {
             }
             let haystack = [
                 row.title, row.apps, row.projects, row.topics,
-                row.identifiers, row.referencesText, row.body, row.sourcePath,
+                row.identifiers, row.referencesText, row.body, row.sourcePath, row.taskTitle,
             ].joined(separator: "\n").lowercased()
             let score = trimmedTerms.reduce(0) { count, term in
                 count + (haystack.contains(term) ? 1 : 0)
@@ -312,13 +380,17 @@ public enum SearchIndex {
                 generation: row.generation,
                 evidence: row.evidence,
                 snippet: makeSnippet(row.body, terms: trimmedTerms),
-                score: score
+                score: score,
+                taskTitle: row.taskTitle.isEmpty ? nil : row.taskTitle,
+                pinned: row.pinned ? true : nil,
+                manualEdited: row.manualEdited ? true : nil
             )
             scored.append((score, row.startedAt, hit))
         }
         scored.sort {
             if $0.score != $1.score { return $0.score > $1.score }
-            return $0.time > $1.time
+            if $0.time != $1.time { return $0.time > $1.time }
+            return ($0.hit.pinned == true) && ($1.hit.pinned != true)
         }
         return Array(scored.prefix(query.limit).map(\.hit))
     }
@@ -352,7 +424,7 @@ public enum SearchIndex {
 
     // MARK: - 文件发现与文档解析
 
-    private static func discoverSourceFiles(root: URL) -> [String: (url: URL, stamp: String)] {
+    static func discoverSourceFiles(root: URL) -> [String: (url: URL, stamp: String)] {
         var result: [String: (url: URL, stamp: String)] = [:]
         func addFile(_ relativePath: String) {
             let url = root.appendingPathComponent(relativePath)
@@ -375,63 +447,43 @@ public enum SearchIndex {
         addDirectory("reports/weekly", ext: "json")
         addFile("narrative.json")
         addFile("long-term-memories.json")
+        addFile("timeline-edits.json")
         return result
     }
 
-    private static func parseDocuments(
+    static func parseDocuments(
         root: URL,
         relativePath: String,
         fileURL: URL,
         stamp: String,
-        timeZone: TimeZone
+        timeZone: TimeZone,
+        overlay: TimelineOverlayContext?
     ) -> [DocumentRow] {
-        if relativePath.hasPrefix("memories/"), let entry = MemoryIndex.parse(fileURL: fileURL) {
-            let duration = entry.granularity == "10min" ? 600.0 : (entry.granularity == "6h" ? 21_600.0 : 0.0)
-            let bodySections = entry.sections.filter {
-                $0.heading != "Relevant prior context" && $0.heading != "Important non-obvious context about the user"
-            }.map { "\($0.heading)\n\($0.content)" }.joined(separator: "\n")
-            let body = bodySections.isEmpty ? entry.body : bodySections
-            return [DocumentRow(
-                docID: "memory:\(entry.id)",
-                kind: "memory",
-                sourcePath: relativePath,
-                startedAt: entry.startedAt.timeIntervalSince1970,
-                endedAt: entry.startedAt.timeIntervalSince1970 + duration,
-                localDate: DateFormatting.day(entry.startedAt, timeZone: timeZone),
-                title: entry.title,
-                apps: entry.applications.joined(separator: "\n"),
-                projects: entry.projects.joined(separator: "\n"),
-                topics: entry.topics.joined(separator: "\n"),
-                identifiers: entry.identifiers.joined(separator: "\n"),
-                referencesText: entry.references.joined(separator: "\n"),
-                generation: entry.generationStatus ?? "unknown",
-                evidence: "derived_memory",
-                body: body,
-                stamp: stamp
-            )]
+        if relativePath.hasPrefix("memories/") {
+            return parseMemoryDocument(
+                relativePath: relativePath,
+                fileURL: fileURL,
+                stamp: stamp,
+                timeZone: timeZone,
+                overlay: overlay
+            )
         }
         if relativePath == "narrative.json" {
-            let narrative = ActivityNarrative.load(root: root)
-            return narrative.items.map { item in
-                DocumentRow(
-                    docID: "narrative:\(item.id)",
-                    kind: "narrative",
-                    sourcePath: relativePath,
-                    startedAt: item.timestamp.timeIntervalSince1970,
-                    endedAt: item.timestamp.timeIntervalSince1970,
-                    localDate: DateFormatting.day(item.timestamp, timeZone: timeZone),
-                    title: item.title,
-                    apps: item.apps.joined(separator: "\n"),
-                    projects: "",
-                    topics: "",
-                    identifiers: "",
-                    referencesText: "",
-                    generation: "unknown",
-                    evidence: "derived_narrative",
-                    body: item.title + "\n" + item.summary,
-                    stamp: stamp
-                )
-            }
+            return parseNarrativeDocuments(
+                root: root,
+                relativePath: relativePath,
+                stamp: stamp,
+                timeZone: timeZone,
+                overlay: overlay
+            )
+        }
+        if relativePath == "timeline-edits.json" {
+            return parseAwayEditDocuments(
+                relativePath: relativePath,
+                stamp: stamp,
+                timeZone: timeZone,
+                overlay: overlay
+            )
         }
         if relativePath.hasPrefix("reports/") {
             let decoder = EventStreamJSON.makeDecoder(acceptingLegacyNumericDates: true)
@@ -697,8 +749,9 @@ public enum SearchIndex {
         INSERT OR REPLACE INTO documents(
             doc_id, kind, source_path, started_at, ended_at, local_date,
             title, apps, projects, topics, identifiers, references_text,
-            generation, evidence, body, stamp, content_hash
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            generation, evidence, body, stamp, content_hash,
+            task_title, pinned, manual_edited
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
@@ -722,6 +775,9 @@ public enum SearchIndex {
         bindText(stmt, index: 15, value: doc.body)
         bindText(stmt, index: 16, value: doc.stamp)
         bindText(stmt, index: 17, value: contentHash)
+        bindText(stmt, index: 18, value: doc.taskTitle)
+        sqlite3_bind_int(stmt, 19, doc.pinned ? 1 : 0)
+        sqlite3_bind_int(stmt, 20, doc.manualEdited ? 1 : 0)
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw ReportError.invalid("写入检索文档失败。")
         }
@@ -738,7 +794,8 @@ public enum SearchIndex {
             sql = """
             SELECT d.doc_id, d.kind, d.source_path, d.started_at, d.ended_at, d.local_date,
                    d.title, d.apps, d.projects, d.topics, d.identifiers, d.references_text,
-                   d.generation, d.evidence, d.body, d.stamp
+                   d.generation, d.evidence, d.body, d.stamp,
+                   d.task_title, d.pinned, d.manual_edited
             FROM documents_fts f
             JOIN documents d ON d.rowid = f.rowid
             WHERE documents_fts MATCH ? AND d.kind IN (\(placeholders))
@@ -747,7 +804,8 @@ public enum SearchIndex {
             sql = """
             SELECT doc_id, kind, source_path, started_at, ended_at, local_date,
                    title, apps, projects, topics, identifiers, references_text,
-                   generation, evidence, body, stamp
+                   generation, evidence, body, stamp,
+                   task_title, pinned, manual_edited
             FROM documents
             WHERE kind IN (\(placeholders))
             """
@@ -784,7 +842,10 @@ public enum SearchIndex {
                 generation: columnString(stmt, 12) ?? "",
                 evidence: columnString(stmt, 13) ?? "",
                 body: columnString(stmt, 14) ?? "",
-                stamp: columnString(stmt, 15) ?? ""
+                stamp: columnString(stmt, 15) ?? "",
+                taskTitle: columnString(stmt, 16) ?? "",
+                pinned: sqlite3_column_int(stmt, 17) != 0,
+                manualEdited: sqlite3_column_int(stmt, 18) != 0
             ))
         }
         return rows

@@ -42,8 +42,6 @@ enum DesignTokens {
         static let lg: CGFloat = 16
         /// 20pt
         static let xl20: CGFloat = 20
-        /// 24pt
-        static let xl: CGFloat = 24
     }
 
     // MARK: - 字体排版（最小正文 10pt，保证浅色/深色模式下可读性）
@@ -122,29 +120,5 @@ enum DesignTokens {
         static let subtleText = Color.secondary
         /// 极次要文字 / 占位符
         static let mutedText = Color.secondary.opacity(0.75)
-    }
-}
-
-struct PanelIconButtonStyle: ButtonStyle {
-    @State private var isHovered = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        let fillOpacity = configuration.isPressed ? 0.12 : (isHovered ? 0.08 : 0.05)
-        return configuration.label
-            .frame(width: 26, height: 26)
-            .background(
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
-                    .fill(Color.primary.opacity(fillOpacity))
-            )
-            .contentShape(Rectangle())
-            .onHover { isHovered = $0 }
-    }
-}
-
-struct InlineLinkButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(Color.accentColor.opacity(configuration.isPressed ? 0.65 : 1))
-            .contentShape(Rectangle())
     }
 }

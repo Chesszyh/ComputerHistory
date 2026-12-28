@@ -171,4 +171,46 @@ final class MCPAndInsightsTests: XCTestCase {
         let unknownResp = try send(server, ["jsonrpc": "2.0", "id": 8, "method": "nonexistent/method"])
         XCTAssertEqual((unknownResp["error"] as? [String: Any])?["code"] as? Int, -32601)
     }
+
+    func testMCPSearchRespectsOverlaysAndSupportsIncludeRaw() throws {
+        let root = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        try ActivityNarrative(items: [
+            .init(id: "hidden", timestamp: now, title: "被隐藏的活动", summary: "原内容", apps: [], sourceMemories: []),
+            .init(id: "edited", timestamp: now.addingTimeInterval(600), title: "旧标题", summary: "旧内容", apps: [], sourceMemories: []),
+        ]).save(root: root)
+
+        var deletions = TimelineDeletions()
+        deletions.ids.insert("narrative:hidden")
+        try EventStreamJSON.makeEncoder(preservingSubseconds: true)
+            .encode(deletions)
+            .write(to: root.appendingPathComponent(TimelineDeletions.fileName), options: .atomic)
+
+        var edits = TimelineEdits()
+        try edits.set(.init(title: "新标题", summary: "修订后的摘要"), for: "narrative:edited", root: root)
+        try edits.set(.init(title: "晚餐离开", summary: "外出就餐"), for: TimelineEdits.awayKey(for: now.addingTimeInterval(1200)), root: root)
+
+        let server = MCPServer(root: root)
+
+        func callSearch(_ arguments: [String: Any]) throws -> String {
+            let resp = try send(server, [
+                "jsonrpc": "2.0",
+                "id": 99,
+                "method": "tools/call",
+                "params": ["name": "history_search", "arguments": arguments]
+            ])
+            let content = try XCTUnwrap((resp["result"] as? [String: Any])?["content"] as? [[String: Any]])
+            return try XCTUnwrap(content.first?["text"] as? String)
+        }
+
+        XCTAssertEqual(try callSearch(["query": "被隐藏的活动"]), "未找到匹配记录。")
+        XCTAssertTrue(try callSearch(["query": "被隐藏的活动", "include_raw": true]).contains("被隐藏的活动"))
+        let editedText = try callSearch(["query": "新标题"])
+        XCTAssertTrue(editedText.contains("新标题"))
+        XCTAssertTrue(editedText.contains("已手动编辑"))
+        let awayText = try callSearch(["query": "晚餐离开"])
+        XCTAssertTrue(awayText.contains("away"))
+    }
 }
