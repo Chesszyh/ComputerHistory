@@ -1,0 +1,36 @@
+Sources/ComputerHistoryCore/Collection/CollectorConfig.swift
+  h_a0b60935de1168 11-23,38,87,97,141,171-177,182,190-220,280
+Sources/ComputerHistoryCore/Collection/CollectorStatus.swift
+  h_a0b60935de1168 122-124
+Sources/ComputerHistoryCore/Storage/EventArchive+Compression.swift
+  h_a0b60935de1168 1-232
+Sources/ComputerHistoryCore/Storage/EventArchive.swift
+  h_a0b60935de1168 3,5-14,16,18-20,28,32,34,44-46,149-152,163-167,169-186,188,192-194,197-213,217
+Sources/ComputerHistoryCore/Storage/HistoryClearer.swift
+  h_a0b60935de1168 220,226-228
+Sources/ComputerHistoryCore/Summaries/MemoryIndex.swift
+  h_a0b60935de1168 135
+Sources/ComputerHistoryCore/Timeline/ConfigurationDrafts.swift
+  h_a0b60935de1168 224,248,303
+Sources/ComputerHistoryCore/Timeline/TraySnapshotLoader.swift
+  h_a0b60935de1168 189,400,450
+Sources/computer-history-menubar/RetentionAndBackupSettingsViews.swift
+  h_a0b60935de1168 68-79
+Tests/ComputerHistoryCoreTests/ArchiveCompressionTests.swift
+  h_a0b60935de1168 1-170
+scripts/test-agent-skill.py
+  h_a0b60935de1168 28
+skills/computerhistory-recall/scripts/query_history.py
+  h_a0b60935de1168 9,638,640-641,646-651,709-710
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0194c930971e2242dd531f46fd4676794e0fb658",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
