@@ -1,0 +1,24 @@
+CHANGELOG.md
+  h_a0b60935de1168 5
+CHANGELOG.zh.md
+  h_a0b60935de1168 5
+CONTRIBUTING.md
+  h_a0b60935de1168 91,94-95
+README.md
+  h_a0b60935de1168 27,91
+docs/collector.md
+  h_a0b60935de1168 102,141,267,441,454
+scripts/benchmark-summary-quality.py
+  h_a0b60935de1168 1-567
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b17e0e5788428293074e14b243dac9f193e15fdd",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
