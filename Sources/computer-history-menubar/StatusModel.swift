@@ -146,6 +146,11 @@ final class StatusModel: ObservableObject {
     @Published var reportLoading = false
     @Published var reportMessage: String?
     @Published var reportError: String?
+    @Published var weeklyInsights: WeeklyInsightsAnalyzer.Report?
+    @Published var behaviorStateReport: BehaviorStateReport?
+    @Published var outcomeSignals: [BehaviorOutcomeSignal] = []
+    @Published var insightsLoading = false
+    @Published var copiedSuggestionID: String?
     @Published var effectiveBackupEnabled = false
     @Published var backupRepository = ""
     @Published var backupEnabled = false
@@ -320,7 +325,7 @@ final class StatusModel: ObservableObject {
             closeDetail()
         case .editSummary:
             if editingSummary != nil { editingSummary = nil }
-        case .reports, .trash, .settings:
+        case .reports, .insights, .trash, .settings:
             break
         }
     }

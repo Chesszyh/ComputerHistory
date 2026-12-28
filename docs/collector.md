@@ -443,7 +443,8 @@ PARAMETER num_predict 2400
 | `pause --duration 30m\|1h\|tomorrow` / `resume` | 定时暂停并在到期后自动恢复，或立即恢复 |
 | `clear --scope 10m\|1h\|today\|all --yes` | 级联清除指定范围的原始段、记忆、叙述、请求、报告与导出（保护正在写入的活动段） |
 | `local-models [--format text\|json]` | 探测本机 Ollama（`127.0.0.1:11434`）或 LM Studio（`127.0.0.1:1234`）可用模型 |
-| `insights [--day yyyy-MM-dd] [--format text\|json]` | 纯本地零 token 7 日行为洞察与跨天重复模式（仅保留 `>= 3` 个自然日出现的模式） |
+| `insights [--day yyyy-MM-dd] [--format text\|json]` | 纯本地零 token 7 日行为洞察、跨天重复模式（`>= 3` 天）与低噪音自动化／Skill 候选建议 |
+| `behavior-state [--day yyyy-MM-dd] [--tag <tag>] [--clear-tag]` | 基于 `behavior-rollup.jsonl` 计算工作日／周末 `Median`/`MAD` 个人基线与可观测节律信号（不含心理诊断） |
 | `mcp [--out <目录>]` | 启动零依赖 stdio 只读 MCP 服务器（5 个工具，不含 `clear`） |
 | `memory-consolidate [--extract] [--sleep] [--dry-run]` | 高门槛长期记忆提炼与三层睡眠整合 |
 | `memories-longterm [--archived] [--delete <id>] [--clear]` | 查看或清理来自屏幕活动的长期记忆 |

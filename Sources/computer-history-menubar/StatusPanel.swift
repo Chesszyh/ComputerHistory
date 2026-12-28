@@ -54,6 +54,8 @@ struct StatusPanel: View {
                 SummarySettingsPane(model: model)
             case .usage:
                 ModelUsagePane(model: model)
+            case .insights:
+                InsightsPane(model: model)
             case .detail:
                 if let detail = model.detail {
                     // 详情整屏替换列表：MenuBarExtra 宽度固定，并排第二栏会被裁在可视区外。
@@ -273,6 +275,13 @@ struct StatusPanel: View {
                         systemImage: "trash"
                     )
                 }
+
+                Button {
+                    model.openInsights()
+                } label: {
+                    Label("行为节律与建议", systemImage: "waveform.path.ecg")
+                }
+                .accessibilityIdentifier("open-insights")
 
                 Divider()
 

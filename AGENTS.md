@@ -21,7 +21,7 @@
 | `Sources/ComputerHistoryCore/Timeline` | `TraySnapshotLoader`、`TimelineLayout`、`TimelineEdits`、`TimelineCorrections`、`ConfigurationDrafts`、`RecentActivityTargets`、`OnboardingPresets` 等：菜单栏增量快照、卡片布局、用户编辑纠错、设置草稿校验、近期活跃目标摘要与零配置首启预设。 |
 | `Sources/ComputerHistoryCore/MCP` | `MCPServer`：零依赖 stdio JSON-RPC 2.0 只读 MCP 服务（状态、带不可信边界标记的检索、七日洞察、定时暂停与恢复），不暴露破坏性清除或密钥读取能力。 |
 | `Sources/computer-history` | `main`、`CLIArguments`、`CollectCommand`、`SuperviseCommand`、`SummaryCommands`、`MaintenanceCommands`：命令解析、运行编排和退出状态；新增带值选项须在 `CLIArguments.takesValue` 登记，业务规则尽量由核心模块承担。 |
-| `Sources/computer-history-menubar` | `StatusPanel`、`TimelineViews`、`DetailPane`、`ReportsPane`、`ModelUsagePane`、`SettingsPane`、`PrivacyGovernanceViews`、`RetentionAndBackupSettingsViews`、`StatusModel+*`、`DesignTokens` 等：状态、时间线、隐私与清理 Danger Zone、保留策略与备份设置及用户操作；不能在界面刷新中隐式启动采集或模型请求。 |
+| `Sources/computer-history-menubar` | `StatusPanel`、`TimelineViews`、`DetailPane`、`ReportsPane`、`ModelUsagePane`、`InsightsPane`、`SettingsPane`、`PrivacyGovernanceViews`、`RetentionAndBackupSettingsViews`、`StatusModel+*`、`DesignTokens` 等：状态、时间线、行为节律与建议、隐私与清理 Danger Zone、保留策略与备份设置及用户操作；不能在界面刷新中隐式启动采集或模型请求。 |
 | `Sources/computer-history-credentials` | 独立签名的钥匙串读写助手，不依赖业务模块；升级默认保留已授权二进制，修改协议前须显式安排迁移。 |
 | `Tests`、`scripts` | 合成数据回归、代码规范门禁（`CodeStyleTests`）及进程与原生面板集成验证；脚本复用核心的身份与控制机制。 |
 

@@ -3,6 +3,7 @@ import SwiftUI
 enum PanelRoute: Hashable {
     case reports
     case usage
+    case insights
     case trash
     case settings
     case detail

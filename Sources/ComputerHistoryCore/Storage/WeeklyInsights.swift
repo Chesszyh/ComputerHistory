@@ -31,6 +31,57 @@ public struct WeeklyInsightsAnalyzer: Sendable {
         public var switchesPerActiveHour: Double
         public var longestFocusStreakMinutes: Double
         public var recurringPatterns: [RecurringPattern]
+        public var automationSuggestions: [AutomationSuggestion]
+
+        public init(
+            windowStart: String,
+            windowEnd: String,
+            activeDays: Int,
+            totalActiveMinutes: Int,
+            totalInteractionMinutes: Int,
+            awayLockedMinutes: Double,
+            awayIdleMinutes: Double,
+            appMinutes: [AppUsage],
+            appSwitchCount: Int,
+            switchesPerActiveHour: Double,
+            longestFocusStreakMinutes: Double,
+            recurringPatterns: [RecurringPattern],
+            automationSuggestions: [AutomationSuggestion] = []
+        ) {
+            self.windowStart = windowStart
+            self.windowEnd = windowEnd
+            self.activeDays = activeDays
+            self.totalActiveMinutes = totalActiveMinutes
+            self.totalInteractionMinutes = totalInteractionMinutes
+            self.awayLockedMinutes = awayLockedMinutes
+            self.awayIdleMinutes = awayIdleMinutes
+            self.appMinutes = appMinutes
+            self.appSwitchCount = appSwitchCount
+            self.switchesPerActiveHour = switchesPerActiveHour
+            self.longestFocusStreakMinutes = longestFocusStreakMinutes
+            self.recurringPatterns = recurringPatterns
+            self.automationSuggestions = automationSuggestions
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            windowStart = try container.decode(String.self, forKey: .windowStart)
+            windowEnd = try container.decode(String.self, forKey: .windowEnd)
+            activeDays = try container.decode(Int.self, forKey: .activeDays)
+            totalActiveMinutes = try container.decode(Int.self, forKey: .totalActiveMinutes)
+            totalInteractionMinutes = try container.decode(Int.self, forKey: .totalInteractionMinutes)
+            awayLockedMinutes = try container.decode(Double.self, forKey: .awayLockedMinutes)
+            awayIdleMinutes = try container.decode(Double.self, forKey: .awayIdleMinutes)
+            appMinutes = try container.decode([AppUsage].self, forKey: .appMinutes)
+            appSwitchCount = try container.decode(Int.self, forKey: .appSwitchCount)
+            switchesPerActiveHour = try container.decode(Double.self, forKey: .switchesPerActiveHour)
+            longestFocusStreakMinutes = try container.decode(Double.self, forKey: .longestFocusStreakMinutes)
+            recurringPatterns = try container.decode([RecurringPattern].self, forKey: .recurringPatterns)
+            automationSuggestions = try container.decodeIfPresent(
+                [AutomationSuggestion].self,
+                forKey: .automationSuggestions
+            ) ?? []
+        }
 
         /// 渲染简洁的中文文本摘要。
         public func renderText() -> String {
@@ -55,6 +106,15 @@ public struct WeeklyInsightsAnalyzer: Sendable {
                 lines.append("跨天重复模式（>= 3 天）：")
                 for pattern in recurringPatterns {
                     lines.append("  - \(pattern.label)")
+                }
+            }
+            if !automationSuggestions.isEmpty {
+                lines.append("低噪音自动化 / Skill 候选：")
+                for suggestion in automationSuggestions {
+                    lines.append("  - \(suggestion.title)：\(suggestion.rationale)")
+                    if !suggestion.sourceMemoryFiles.isEmpty {
+                        lines.append("    来源：\(suggestion.sourceMemoryFiles.joined(separator: "、"))")
+                    }
                 }
             }
             return lines.joined(separator: "\n") + "\n"
@@ -101,6 +161,7 @@ public struct WeeklyInsightsAnalyzer: Sendable {
         var dayBuckets: [String: DayBucket] = [:]
         var appDurations: [String: Double] = [:]
         var patternDays: [String: Set<String>] = [:]
+        var patternDayMinutes: [String: [String: Double]] = [:]
         var appSpansByDay: [String: [AppSpan]] = [:]
         var awayByDay: [String: [(start: Int64, end: Int64, reason: String)]] = [:]
 
@@ -116,6 +177,7 @@ public struct WeeklyInsightsAnalyzer: Sendable {
                     dayBuckets: &dayBuckets,
                     appDurations: &appDurations,
                     patternDays: &patternDays,
+                    patternDayMinutes: &patternDayMinutes,
                     appSpansByDay: &appSpansByDay
                 )
             }
@@ -142,6 +204,7 @@ public struct WeeklyInsightsAnalyzer: Sendable {
             }
 
         let patterns = buildRecurringPatterns(patternDays)
+        let suggestions = buildAutomationSuggestions(patterns: patterns, patternDayMinutes: patternDayMinutes)
         return Report(
             windowStart: windowStart,
             windowEnd: windowEnd,
@@ -154,7 +217,8 @@ public struct WeeklyInsightsAnalyzer: Sendable {
             appSwitchCount: switchCount,
             switchesPerActiveHour: (switchRate * 10).rounded() / 10,
             longestFocusStreakMinutes: (longestFocus * 10).rounded() / 10,
-            recurringPatterns: patterns
+            recurringPatterns: patterns,
+            automationSuggestions: suggestions
         )
     }
 
@@ -198,6 +262,7 @@ public struct WeeklyInsightsAnalyzer: Sendable {
         dayBuckets: inout [String: DayBucket],
         appDurations: inout [String: Double],
         patternDays: inout [String: Set<String>],
+        patternDayMinutes: inout [String: [String: Double]],
         appSpansByDay: inout [String: [AppSpan]]
     ) {
         guard let origin = Self.int64Value(row["origin"]),
@@ -234,6 +299,7 @@ public struct WeeklyInsightsAnalyzer: Sendable {
                 let bucketStart = (hour / 2) * 2
                 let key = "\(app)|\(bucketStart)"
                 patternDays[key, default: []].insert(day)
+                patternDayMinutes[key, default: [:]][day, default: 0] += max(minutes, 1.0)
             }
         }
     }
