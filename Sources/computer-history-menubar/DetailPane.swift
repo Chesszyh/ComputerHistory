@@ -281,20 +281,48 @@ private struct SummaryBodyEditor: NSViewRepresentable {
     }
 }
 
-/// 编辑单条时间线活动摘要的标题与内容覆盖层。
+/// 编辑单条时间线活动摘要或离开时段备注的标题与内容覆盖层。
 struct SummaryEditPane: View {
     @ObservedObject var model: StatusModel
 
+    private static let awayPresets = ["吃饭", "开会", "午休", "外出", "休息"]
+    private static let systemAwaySummaries: Set<String> = [
+        "锁屏或休眠",
+        "长时间无操作，未锁屏",
+        "长时间无操作、锁屏或休眠",
+    ]
+
     var body: some View {
-        PanelPage(title: "编辑摘要", backHelp: "返回时间线", onBack: { model.editingSummary = nil }) {
+        let isAway = model.editingSummary?.isAway == true
+        PanelPage(
+            title: isAway ? "编辑离开时段" : "编辑摘要",
+            backHelp: "返回时间线",
+            onBack: { model.editingSummary = nil }
+        ) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("标题")
                     .font(DesignTokens.Typography.footnote)
                     .foregroundStyle(.secondary)
-                TextField("摘要标题", text: $model.editedTitle)
+                TextField(isAway ? "例如：吃饭、开会、午休" : "摘要标题", text: $model.editedTitle)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("summary-edit-title")
-                Text("内容")
+                if isAway {
+                    HStack(spacing: DesignTokens.Spacing.sm6) {
+                        ForEach(Self.awayPresets, id: \.self) { preset in
+                            Button(preset) {
+                                model.editedTitle = preset
+                                let trimmed = model.editedSummary.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if Self.systemAwaySummaries.contains(trimmed) {
+                                    model.editedSummary = ""
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("away-preset-\(preset)")
+                        }
+                    }
+                }
+                Text(isAway ? "补充说明（可选）" : "内容")
                     .font(DesignTokens.Typography.footnote)
                     .foregroundStyle(.secondary)
                 SummaryBodyEditor(text: $model.editedSummary)
@@ -303,7 +331,7 @@ struct SummaryEditPane: View {
                     .background(Color.primary.opacity(0.035))
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .accessibilityIdentifier("summary-edit-body")
-                Text("手动修改单独保存，可恢复自动摘要。")
+                Text(isAway ? "离开说明单独保存，不修改原始 away.json 与事件记录。" : "手动修改单独保存，可恢复自动摘要。")
                     .font(DesignTokens.Typography.caption)
                     .foregroundStyle(.secondary)
                 if let error = model.editError {
@@ -313,7 +341,7 @@ struct SummaryEditPane: View {
                 }
                 HStack {
                     if model.editingSummary?.manualEdit == true {
-                        Button("恢复自动摘要") { model.saveSummaryEdit(restore: true) }
+                        Button(isAway ? "恢复默认记录" : "恢复自动摘要") { model.saveSummaryEdit(restore: true) }
                             .accessibilityIdentifier("summary-edit-restore")
                     }
                     Spacer()

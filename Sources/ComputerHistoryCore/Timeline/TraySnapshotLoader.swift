@@ -335,7 +335,8 @@ public actor TraySnapshotLoader {
             to: groups,
             away: visibleAway,
             blockedGaps: blockedAwayGaps,
-            timeZone: timeZone
+            timeZone: timeZone,
+            edits: previousEdits
         )
         if let recentSince {
             displayed = displayed.compactMap { group in
@@ -618,7 +619,8 @@ public actor TraySnapshotLoader {
             items: filteredGroups.flatMap(\.items),
             periods: visibleAway.periods,
             blockedGaps: blockedAwayGaps,
-            timeZone: timeZone
+            timeZone: timeZone,
+            edits: edits
         )
 
         previousCorrections = corrections

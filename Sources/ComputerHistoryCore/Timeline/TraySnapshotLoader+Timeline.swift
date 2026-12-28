@@ -7,7 +7,8 @@ extension TraySnapshotLoader {
         to groups: [TrayTimelineGroup],
         away: AwayPeriods,
         blockedGaps: Set<ClosedRange<Date>>,
-        timeZone: TimeZone
+        timeZone: TimeZone,
+        edits: TimelineEdits = TimelineEdits()
     ) -> [TrayTimelineGroup] {
         let now = Date()
         guard let start = away.startedAt, now.timeIntervalSince(start) >= 60 else { return groups }
@@ -23,7 +24,8 @@ extension TraySnapshotLoader {
             items: activities,
             periods: away.periods + [open],
             blockedGaps: blockedGaps,
-            timeZone: timeZone
+            timeZone: timeZone,
+            edits: edits
         )
     }
 
@@ -31,7 +33,8 @@ extension TraySnapshotLoader {
         items: [TrayTimelineItem],
         periods: [AwayPeriods.Period],
         blockedGaps: Set<ClosedRange<Date>>,
-        timeZone: TimeZone
+        timeZone: TimeZone,
+        edits: TimelineEdits = TimelineEdits()
     ) -> [TrayTimelineGroup] {
         let activities = items.filter { !$0.isPassive }
         var merged: [(start: Date, end: Date, reasons: Set<AwayPeriods.Reason>)] = []
@@ -56,7 +59,7 @@ extension TraySnapshotLoader {
             let summary = period.reasons.count > 1
                 ? "长时间无操作、锁屏或休眠"
                 : (locked ? AwayPeriods.Reason.locked : .idle).summary
-            return TrayTimelineItem(
+            let base = TrayTimelineItem(
                 id: "away-\(period.start.timeIntervalSince1970)",
                 timestamp: period.start,
                 title: locked ? "离开电脑" : "用户离开电脑",
@@ -69,6 +72,7 @@ extension TraySnapshotLoader {
                 endTimestamp: period.end,
                 isAway: true
             )
+            return edits.applyingAwayEdit(to: base)
         }
         let cards = TimelineLayout.cards(activities + awayItems)
         let days = Dictionary(grouping: cards) { DateFormatting.day($0.timestamp, timeZone: timeZone) }

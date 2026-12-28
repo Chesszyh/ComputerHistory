@@ -1,16 +1,26 @@
 import Foundation
 
-/// 时间线摘要手动编辑、任务改名与卡片置顶覆盖层（绑定来源记忆，不受叙述 ID 重生成影响）。
+/// 时间线摘要手动编辑、离开时段备注、任务改名与卡片置顶覆盖层（绑定来源记忆或离开起点，不受叙述 ID 重生成影响）。
 public struct TimelineEdits: Codable, Equatable, Sendable {
     public struct Edit: Codable, Equatable, Sendable {
         public var title: String
         public var summary: String
         public var revisions: [String: String]?
+        public var startedAtEpoch: Double?
+        public var endedAtEpoch: Double?
 
-        public init(title: String, summary: String, revisions: [String: String]? = nil) {
+        public init(
+            title: String,
+            summary: String,
+            revisions: [String: String]? = nil,
+            startedAtEpoch: Double? = nil,
+            endedAtEpoch: Double? = nil
+        ) {
             self.title = title
             self.summary = summary
             self.revisions = revisions
+            self.startedAtEpoch = startedAtEpoch
+            self.endedAtEpoch = endedAtEpoch
         }
     }
 
@@ -18,10 +28,24 @@ public struct TimelineEdits: Codable, Equatable, Sendable {
     public var taskTitles: [String: String]?
     private var pins: [String: String]?
 
+    /// 只读访问置顶映射（供检索索引等派生模块读取）。
+    public var pinEntries: [String: String] {
+        pins ?? [:]
+    }
+
     public init() {}
 
     private static func period(_ item: TrayTimelineItem, mode: SummarySettings.TimelineMode) -> String {
         "\(mode.rawValue):\(item.timestamp.timeIntervalSince1970)"
+    }
+
+    public static func awayKey(for start: Date) -> String {
+        "away:\(Int64(floor(start.timeIntervalSince1970)))"
+    }
+
+    public static func awayStartEpoch(fromKey key: String) -> Double? {
+        guard key.hasPrefix("away:"), let seconds = Int64(key.dropFirst(5)) else { return nil }
+        return Double(seconds)
     }
 
     public mutating func togglePin(_ item: TrayTimelineItem, mode: SummarySettings.TimelineMode) {
@@ -33,7 +57,10 @@ public struct TimelineEdits: Codable, Equatable, Sendable {
     }
 
     public static func key(for item: TrayTimelineItem, mode: SummarySettings.TimelineMode) -> String? {
-        guard !item.isAway, item.children == nil else { return nil }
+        guard item.children == nil else { return nil }
+        if item.isAway {
+            return awayKey(for: item.timestamp)
+        }
         if mode == .fixedTenMinutes, item.memoryFiles.count == 1 {
             return item.memoryFiles[0].lastPathComponent
         }
@@ -57,11 +84,26 @@ public struct TimelineEdits: Codable, Equatable, Sendable {
         return keys
     }
 
+    /// 仅应用离开卡片的用户备注（不依赖记忆索引，避免改变原离开时间区间或 `away.json`）。
+    public func applyingAwayEdit(to item: TrayTimelineItem) -> TrayTimelineItem {
+        guard item.isAway, let edit = entries[Self.awayKey(for: item.timestamp)] else {
+            return item
+        }
+        var updated = item
+        updated.title = edit.title
+        updated.summary = edit.summary
+        updated.manualEdit = true
+        return updated
+    }
+
     public func applying(
         to item: TrayTimelineItem,
         mode: SummarySettings.TimelineMode,
         index: MemoryIndex
     ) -> TrayTimelineItem {
+        if item.isAway {
+            return applyingAwayEdit(to: item)
+        }
         var item = item
         let anchors = Self.taskAnchorKeys(for: item)
         let expectedAnchor = anchors.first ?? item.deletionID

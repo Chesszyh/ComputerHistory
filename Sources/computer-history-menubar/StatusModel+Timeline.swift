@@ -22,9 +22,11 @@ extension StatusModel {
         NSWorkspace.shared.open(url)
     }
 
-    /// 复制一条活动记录的标题与摘要。
+    /// 复制一条活动或离开记录的标题与摘要。
     func copySummary(of item: TimelineItem) {
-        let text = item.leafItems.map { "\($0.title)\n\n\($0.summary)" }.joined(separator: "\n\n")
+        let text = item.leafItems.map { entry in
+            entry.summary.isEmpty ? entry.title : "\(entry.title)\n\n\(entry.summary)"
+        }.joined(separator: "\n\n")
         writeToPasteboard(text)
         copiedItemID = item.id
         Task { @MainActor in
@@ -55,7 +57,8 @@ extension StatusModel {
     /// 复制一天的全部活动记录。
     func copyDay(_ day: String, items: [TimelineItem]) {
         let body = items.flatMap(\.leafItems).map { entry in
-            "[\(DateFormatting.hourMinute(entry.timestamp))] \(entry.title)\n\(entry.summary)"
+            let header = "[\(DateFormatting.hourMinute(entry.timestamp))] \(entry.title)"
+            return entry.summary.isEmpty ? header : "\(header)\n\(entry.summary)"
         }.joined(separator: "\n\n")
         writeToPasteboard("\(day)\n\n\(body)")
     }
@@ -517,19 +520,37 @@ extension StatusModel {
         guard let item = editingSummary, canEditSummary(item) else { return }
         let title = editedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let summary = editedSummary.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard restore || (!title.isEmpty && !summary.isEmpty) else {
-            editError = "请填写标题和内容。"
-            return
+        if item.isAway {
+            guard restore || !title.isEmpty else {
+                editError = "请填写离开说明标题。"
+                return
+            }
+        } else {
+            guard restore || (!title.isEmpty && !summary.isEmpty) else {
+                editError = "请填写标题和内容。"
+                return
+            }
         }
         do {
             var edits = try TimelineEdits.load(root: root)
             guard let key = TimelineEdits.key(for: item, mode: effectiveTimelineMode) else { return }
-            let revisions = Dictionary(uniqueKeysWithValues: item.memoryFiles.compactMap { file in
-                MemoryIndex.parse(fileURL: file).map { ($0.id, $0.revision) }
-            })
-            let updated: TimelineEdits.Edit? = restore
-                ? nil
-                : .init(title: title, summary: summary, revisions: revisions)
+            let updated: TimelineEdits.Edit?
+            if restore {
+                updated = nil
+            } else if item.isAway {
+                updated = .init(
+                    title: title,
+                    summary: summary,
+                    revisions: nil,
+                    startedAtEpoch: item.timestamp.timeIntervalSince1970,
+                    endedAtEpoch: item.endTimestamp.timeIntervalSince1970
+                )
+            } else {
+                let revisions = Dictionary(uniqueKeysWithValues: item.memoryFiles.compactMap { file in
+                    MemoryIndex.parse(fileURL: file).map { ($0.id, $0.revision) }
+                })
+                updated = .init(title: title, summary: summary, revisions: revisions)
+            }
             try edits.set(updated, for: key, root: root)
             editingSummary = nil
             refreshSlow()
