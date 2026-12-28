@@ -1,6 +1,6 @@
 # 下载、安装和升级
 
-从 [GitHub Releases](https://github.com/Chesszyh/ComputerHistory-release/releases/latest) 下载 Apple Silicon 压缩包。运行要求以 [Package.swift](https://github.com/Chesszyh/ComputerHistory-release/blob/main/Package.swift) 为准；源码构建入口见 [README](https://github.com/Chesszyh/ComputerHistory-release#readme)。
+从 [GitHub Releases](https://github.com/Chesszyh/ComputerHistory/releases/latest) 下载 Apple Silicon 压缩包。运行要求以 [Package.swift](https://github.com/Chesszyh/ComputerHistory/blob/main/Package.swift) 为准；源码构建入口见 [README](https://github.com/Chesszyh/ComputerHistory#readme)。
 
 ## 安装与首次启动
 
@@ -14,7 +14,7 @@
 
 点击“前往授权”会请求相应权限、打开对应系统设置，并在 Finder 中定位应用。完成后点击“重新检查”。界面同时显示后台采集器的实际输入监听状态；系统预检通过不等于后台已经收到事件。辅助功能和输入监控就绪后，可点击“开始记录”；采集由独立的后台服务管理。权限撤销或更新后，必要时退出并重开应用及采集器。
 
-从 [模型设置指南](https://github.com/Chesszyh/ComputerHistory-release/blob/main/docs/collector.md#选择模型和任务模板) 配置端点，并选择统一模型或任务模板。模型密钥异常时，点击“恢复密钥访问”，按系统要求验证即可。恢复时选择“始终允许”。应用会用新的后台进程确认读取权限，再请求重新生成，无需查找隐藏路径或运行恢复命令。
+从 [模型设置指南](https://github.com/Chesszyh/ComputerHistory/blob/main/docs/collector.md#选择模型和任务模板) 配置端点，并选择统一模型或任务模板。模型密钥异常时，点击“恢复密钥访问”，按系统要求验证即可。恢复时选择“始终允许”。应用会用新的后台进程确认读取权限，再请求重新生成，无需查找隐藏路径或运行恢复命令。
 
 公开下载是否经过 Developer ID 签名和公证，以该次 Release 说明为准。本机持久签名不能代替面向其他用户的 Developer ID。未公证的包首次运行可能被 Gatekeeper 阻止；确认来源后按 [Apple 的逐程序打开流程](https://support.apple.com/102445)处理。安装器不关闭 Gatekeeper，也不移除下载隔离属性。
 
@@ -30,7 +30,7 @@
 
 ## 命令行与卸载
 
-命令行程序位于 `~/Applications/ComputerHistory.app/Contents/MacOS/`，菜单栏、采集命令和密钥助手应一起安装。权限检查使用 `computer-history --check`，实际运行检查使用 `computer-history --status`；后者包括后台输入监听状态。模型外发边界见 [隐私说明](https://github.com/Chesszyh/ComputerHistory-release/blob/main/docs/privacy.md)。
+命令行程序位于 `~/Applications/ComputerHistory.app/Contents/MacOS/`，菜单栏、采集命令和密钥助手应一起安装。权限检查使用 `computer-history --check`，实际运行检查使用 `computer-history --status`；后者包括后台输入监听状态。模型外发边界见 [隐私说明](https://github.com/Chesszyh/ComputerHistory/blob/main/docs/privacy.md)。
 
 卸载应用与服务并保留历史、配置和钥匙串：
 

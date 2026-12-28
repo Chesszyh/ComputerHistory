@@ -131,6 +131,16 @@
   .github-backup/         # 独立数据仓库的本地副本
 ```
 
+### 兼容性契约边界
+
+| 类别 | 文件／协议 | 当前版本与演进约定 |
+|---|---|---|
+| 显式版本化协议 | `computer-history-credentials` | 协议 `"1"`（升级时核对 `--protocol-version`，不兼容时中止升级并要求显式迁移） |
+| 显式版本化协议 | `mcp`（stdio JSON-RPC 2.0） | MCP `protocolVersion` `"2024-11-05"`，`serverInfo.version` 跟随 `AppVersion.version` |
+| 显式版本化持久化 | `behavior-rollup.jsonl` | 每行 `schema_version: 1`；只追加，结构变化须保留旧行可读 |
+| 可重建派生索引 | `search-index.sqlite`、`requests/.budget-index-v1` | `search-index.sqlite` schema `"2"`；版本变化或损坏时可丢弃并从源数据自动重建 |
+| 须向后可读的配置与数据 | `config.json`、`control.json`、`model.json`、`summary.json`、`segments/`、`memories/`、`narrative.json`、`reports/`、`timeline-edits.json`、`timeline-corrections.json`、`long-term-memories*.json` | 尚无独立 schema 字段；新增字段须保持缺省值向后兼容，非法字段或损坏内容须显式报错且不静默重写旧数据 |
+
 JSONL（逐行 JSON）事件逐条追加。新写入的事件、段元数据、运行日志、模型请求及派生记录中的时间字段跟随系统当前时区，并保留 RFC3339 偏移，例如 `2026-10-20T20:00:00+08:00`；旧的 UTC（协调世界时）字符串与旧版数值日期继续可读，不重写历史数据。段目录名仍使用 UTC 作为稳定标识，保持已有引用和清理规则。时间段按绝对时间边界对齐；时长由 `SegmentClock.durationSeconds` 定义。轮转在写入新事件时触发，静默期和暂停期间不会仅因时钟到点就封口。事件编号在同一采集会话内连续，重启重新开始。
 
 同一时间窗重启使用新的 UUID（随机唯一标识）目录，避免覆盖旧数据。元数据在封口时写入；新版本额外保存首条事件时间用于排序。采集启动持有实例锁后，为旧的未封口段补写恢复元数据，不改写原始事件；无法解码的半行不计入恢复事件数，恢复错误写入日志。写入失败会记录错误；停止时封口失败使采集器返回 74，该退出码会传给监督进程和 `--stop`。存储并非事务日志系统。
@@ -437,5 +447,5 @@ PARAMETER num_predict 2400
 
 新增配置项：
 - `config.json` 的 `redaction`：`{ "enabled": true, "customRules": [], "strictCardLuhn": true }`。
-- `summary.json` 的 `outboundPrivacy`：`local_only`、`metadata_only` 或 `redacted_full`。
+- `summary.json` 的 `outboundPrivacyLevel`：`local_only`、`metadata_only` 或 `redacted_full`。
 - 采集器根据电源与温控状态（`SystemResourcePace`）自动调整周期性 AX 与 OCR 采样节奏（插电 / 电池 / 低电量或高热降频），不延迟应用切换与输入事件；锁屏通过 `CGSessionCopyCurrentDictionary` 与系统通知双重检查。

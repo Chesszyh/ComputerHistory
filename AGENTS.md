@@ -78,7 +78,8 @@
 
 ## 提交与公开发布
 
-- **提交前文档核对门禁（Before-Commit Hook）**：每次执行 `git commit` 前，必须对照待提交改动检查全仓相关文档（`README.md`、`AGENTS.md`、`CONTRIBUTING.md`、`docs/collector.md`、`docs/privacy.md`、`docs/distribution.md`、`docs/agent-skill.md`、`skills/computerhistory-recall/SKILL.md` 与 `docs/postmortem/`；涉及版本发布时另核对 `VERSION` 与双语 `CHANGELOG`），将已过时的命令、配置项、文件结构、隐私边界、界面入口和复盘记录同步更新，确认相对链接有效且 `AGENTS.md` 不超 24 KB 预算后再提交。
+- **提交前文档核对门禁（Before-Commit Hook）**：每次执行 `git commit` 前，必须对照待提交改动检查全仓相关文档（`README.md`、`AGENTS.md`、`CONTRIBUTING.md`、`docs/collector.md`、`docs/privacy.md`、`docs/distribution.md`、`docs/agent-skill.md`、`skills/computerhistory-recall/SKILL.md` 与 `docs/postmortem/`；涉及版本发布时另核对 `VERSION`、`AppVersion.fallbackVersion` 与双语 `CHANGELOG`），将已过时的命令、配置项、文件结构、隐私边界、界面入口和复盘记录同步更新，确认相对链接有效且 `AGENTS.md` 不超 24 KB 预算后再提交。
+- **版本与发布权限**：遵循 [版本与发布约定](CONTRIBUTING.md#版本与发布约定)（保持 `0.x.y`、小粒度提交、`## [Unreleased]` 累积变更、不强制 Conventional Commits 或自动发版）；日常提交不修改 `VERSION`，未经维护者明确指令不得改版、打标签或触发发布流程。
 - 按完整行为组织提交。提交说明只写最终行为和理解它所必需的信息，不复述试错过程。
 - 提交前检查差异与敏感内容；不要提交密钥、真实活动、构建目录或私人研究材料。尊重 [LICENSE](LICENSE) 与 [来源说明](docs/provenance.md)。
 - 本地提交、远端推送、CI（持续集成）通过和服务部署是不同状态，交付时分别报告。推送与发布以任务授权为准，已有授权不重复询问。

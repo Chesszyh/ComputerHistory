@@ -1,6 +1,6 @@
 # 开发与测试
 
-使用 macOS 和 Swift 6。核心逻辑位于 `Sources/ComputerHistoryCore`；命令行和菜单栏是独立可执行目标。Swift Package Manager 清单见 `Package.swift`。产品代码、测试和文档在 [ComputerHistory-release](https://github.com/Chesszyh/ComputerHistory-release) 的 `main` 分支维护。
+使用 macOS 和 Swift 6。核心逻辑位于 `Sources/ComputerHistoryCore`；命令行和菜单栏是独立可执行目标。Swift Package Manager 清单见 `Package.swift`。产品代码、测试和文档在 [ComputerHistory](https://github.com/Chesszyh/ComputerHistory) 的 `main` 分支维护。
 
 ```bash
 swiftlint lint --strict
@@ -110,7 +110,7 @@ python3 scripts/test-install.py
 python3 scripts/publish-release.py --run-id <完整CI编号> --output .build/release-publication
 ```
 
-发布入口核对仓库、提交、三个完整 CI 任务、包内文件、架构、系统依赖、最低系统版本、签名和命令行启动；已存在的 Release 不覆盖。
+发布入口核对仓库、提交、三个完整 CI 任务、包内文件、架构、系统依赖、最低系统版本、签名、`Info.plist` 版本元数据、`computer-history --version` 与 `diagnose --redact` 输出；已存在的 Release 不覆盖，仓库已启用 Immutable Releases（不可变发布）以锁定已发布标签与附件。
 
 报告面板交互使用独立合成材料，检查复制、TXT 导出、备份开关与返回，不访问模型或 GitHub；测试结束恢复剪贴板：
 
@@ -156,6 +156,14 @@ ActivityWatch 常规测试使用模拟接口，验证本机数据桶选择、过
 原生面板回归同时检查未变化的刷新不重复发布内容版本、模型健康和备份状态；对照逐次创建与复用日期格式化器的输出，并打印同一组合成时间的耗时。耗时只用于定位该操作的成本，不作为整机 CPU 或长期稳定性的保证。
 
 `VERSION` 可使用三段版本，或带 `-alpha.N`、`-beta.N`、`-rc.N` 的候选版本。发布入口根据版本自动设置预发布，候选版不会标为最新正式版。已有本机运行实例时，测试使用独立的 `--scratch-path .build/verification`，避免测试构建替换运行程序；对应程序位置可用同一 scratch 路径的 `swift build --show-bin-path` 查询。
+
+## 版本与发布约定
+
+- **版本阶段与递增规则**：继续采用 `0.x.y`（SemVer 初始开发阶段），暂不升至 `1.0.0`，也不维护多版本支持分支或 LTS（长期支持）。Bug 修复与兼容性优化发 PATCH；新功能或 `0.x` 阶段的不兼容变更发 MINOR，并在更新日志写明迁移影响；纯文档、测试和 CI 调整通常不单独发版。
+- **单一版本来源**：`VERSION` 是权威版本来源，打包时写入 `ComputerHistory.app/Contents/Info.plist` 的 `CFBundleShortVersionString`；`CFBundleVersion` 使用单调递增的点分整数（`YYYYMMDD.<CI运行号或提交数>`），`CUHGitCommit` 记录短提交哈希。`AppVersion.fallbackVersion`（供未封装 `.app` 的命令行构建与 `MCPServer` 默认版本复用）必须与 `VERSION` 一致，由 `CodeStyleTests` 和 `scripts/test-build-tools.py` 校验。运行版本可通过 `computer-history --version`、`diagnose --redact` 及菜单栏设置侧边栏／运行状态浮层查看；`--schema-version` 保留为打印事件种类清单（非版本号）。
+- **提交粒度与预发布**：保持现有中文提交说明与「人工定版 + `Publish verified release`」流程，不强制 Conventional Commits、Release Please 或 semantic-release。每次提交尽量围绕单一可验证能力拆分，避免把大规模无关改动塞进同一次发布；涉及存储迁移、钥匙串助手协议变更或大范围界面重构时，先发布 `-beta.N` 或 `-rc.N` 预发布版本验证。
+- **更新日志**：`CHANGELOG.md` 与 `CHANGELOG.zh.md` 顶部长期保留 `## [Unreleased]` 随改动累积；不硬凑全部分类，仅在出现破坏性变更、移除功能或需要迁移时单列 `Breaking` / `Removed` / `Migration`。
+- **AI Agent 发布权限**：日常代码提交不改动 `VERSION`；未经维护者明确指示，Agent 不得修改 `VERSION`、创建发布标签或触发 `scripts/publish-release.py` / `release.yml`。
 
 `ActivityGroupingTests` 覆盖片段完整认领、中断关系、来源修订约束与最终摘要覆盖。原生设置回归通过真实单击验证立即复制，并检查连续模式编辑、任务纠错与独立设置窗口；源记忆保持逐字不变。
 

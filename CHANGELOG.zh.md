@@ -1,10 +1,16 @@
 # 更新日志
 
+## [Unreleased]
+
+- 新增运行时 `AppVersion` 元数据，拆分 `Info.plist` 中的 `CFBundleShortVersionString`、`CFBundleVersion`（点分整数构建号）与 `CUHGitCommit`；新增 CLI `--version`，在 `diagnose --redact` 中输出版本信息，说明 `--schema-version` 打印事件种类清单，`MCPServer.serverVersion` 改由 `AppVersion` 提供，并在运行状态浮层与设置侧边栏显示应用版本。
+- 在 `publish-release.py` 与 `package-release.sh` 中增加 `Info.plist` 版本元数据及 CLI `--version` / `diagnose --redact` 校验。
+- 修正 `0.8.0` 更新日志中的命令与参数名（`index`、`memory-consolidate`、`local-models`、`--agent-backend`），将仓库链接统一为 `Chesszyh/ComputerHistory`，并补充版本约定、发布权限与兼容性契约边界说明。
+
 ## 0.8.0 - 2026-12-27
 
 - 隐私与本地治理：在事件写盘前增加字节级文本脱敏（`SensitiveTextRedactor`）与多语言浏览器无痕窗口自动拦截（`PrivateBrowsingDetector`）；新增外发隐私等级（`outboundPrivacyLevel`）和不可信观察数据边界标记；支持定时暂停、本地级联彻底清除（`clear`），并在独立设置窗口新增「隐私与清理」分页集中提供近期活跃治理及带范围清单与二次确认的危险操作区（Danger Zone）。
-- 派生检索索引、七日洞察与只读 MCP：新增基于系统 SQLite FTS5 的本地派生增量检索索引（`search-index` / `search`，支持按文档哈希增量同步与 Agent Skill SQL 下推查询）、零模型调用的七日行为洞察（`insights`），以及零依赖 stdio JSON-RPC 2.0 本地只读 MCP 服务（`mcp`）。
-- 长期记忆、本地模型探测与可观测性：新增结构化活动实体线索提取、长期记忆与三层睡眠整合（`consolidate`）及可选沙箱只读 Agent 深度总结（`--agent`）；支持本机 Ollama／LM Studio 模型自动探测（`discover-models`）、脱敏足迹账本与诊断报告导出（`diagnose`），以及模型分级故障通知去噪与电池／温控自适应降频。
+- 派生检索索引、七日洞察与只读 MCP：新增基于系统 SQLite FTS5 的本地派生增量检索索引（`index` / `search`，支持按文档哈希增量同步与 Agent Skill SQL 下推查询）、零模型调用的七日行为洞察（`insights`），以及零依赖 stdio JSON-RPC 2.0 本地只读 MCP 服务（`mcp`）。
+- 长期记忆、本地模型探测与可观测性：新增结构化活动实体线索提取、长期记忆与三层睡眠整合（`memory-consolidate`）及可选沙箱只读 Agent 深度总结（`--agent-backend`）；支持本机 Ollama／LM Studio 模型自动探测（`local-models`）、脱敏足迹账本与诊断报告导出（`diagnose`），以及模型分级故障通知去噪与电池／温控自适应降频。
 - 菜单栏体验与热路径性能：新增 ScreenCaptureKit 超时看门狗与窗口内容缓存、监督循环与锁屏状态 TTL 缓存、`AXTextArea` 专用可见范围预检、编码器复用与零拷贝脱敏快路径、诊断账本追加写入及列表轻量解码；将积压统计与手动「立即生成」对齐至近期时间窗并改为探测真实进程锁，复制脱敏诊断移入后台异步执行，状态浮层保持固定高度不再回缩跳动。
 - 打包与工程文档：发布打包脚本新增 `--require-signing`、`--dmg`、应用深度严格签名校验与临时目录冒烟自检；补齐历史模块复盘记录（`docs/postmortem/`）与提交前文档同步规范。
 
@@ -67,7 +73,7 @@
 - 刷新按日活动导出时只扫描一次摘要索引。检查日报和周报时只读取对应时段的摘要，并复用已封口事件段的时间信息。导出的 Markdown 格式和顺序保持一致。
 - 本机使用跨 43 天的 2,218 份合成摘要验证，导出耗时从 69.22 秒降至 4.00 秒，43 份文件逐字节一致。
 
-Apple Silicon 安装包使用临时签名，未经过公证。详见[安装说明](https://github.com/Chesszyh/ComputerHistory-release/blob/main/docs/distribution.md)。
+Apple Silicon 安装包使用临时签名，未经过公证。详见[安装说明](https://github.com/Chesszyh/ComputerHistory/blob/main/docs/distribution.md)。
 
 ## 0.4.1 - 2026-11-19
 
@@ -135,7 +141,7 @@ Apple Silicon 安装包使用临时签名，未经过公证。详见[安装说�
 
 ## 0.3.1 - 2026-10-27
 
-本次 Apple Silicon 发行包使用临时签名，尚未经过 Apple 公证。首次打开和授权方法见[安装说明](https://github.com/Chesszyh/ComputerHistory-release/blob/main/docs/distribution.md)。
+本次 Apple Silicon 发行包使用临时签名，尚未经过 Apple 公证。首次打开和授权方法见[安装说明](https://github.com/Chesszyh/ComputerHistory/blob/main/docs/distribution.md)。
 
 - 将活动归属与摘要撰写分开；中断后恢复的任务保持独立出现，失败重试复用已完成阶段。
 - 支持修改最终时间线标题和正文、关联或分离任务、拆分活动片段，原始证据保持只读。

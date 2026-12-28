@@ -1,10 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+- Add `AppVersion` runtime metadata with `CFBundleShortVersionString`, dot-integer `CFBundleVersion`, and `CUHGitCommit` in `Info.plist`; add CLI `--version`, include version info in `diagnose --redact`, clarify `--schema-version` prints event kinds, drive `MCPServer.serverVersion` from `AppVersion`, and display the app version in the menu bar popover and settings sidebar.
+- Enforce `Info.plist` version metadata and CLI `--version` / `diagnose --redact` checks in `publish-release.py` and `package-release.sh`.
+- Fix `0.8.0` CLI names (`index`, `memory-consolidate`, `local-models`, `--agent-backend`), update repository links to `Chesszyh/ComputerHistory`, and document versioning, release guardrails, and compatibility boundaries.
+
 ## 0.8.0 - 2026-12-27
 
 - Privacy and local governance: add byte-level text redaction (`SensitiveTextRedactor`) before persistence and multilingual private/incognito window blocking (`PrivateBrowsingDetector`); add `outboundPrivacyLevel` and untrusted-input boundary markers for summaries and reports; add timed pause and cascading local history deletion (`clear`), plus a dedicated Privacy & Cleanup settings tab consolidating recent-activity governance and a Danger Zone with explicit scope lists and two-step confirmation.
-- Derived search index, weekly insights, and read-only MCP: add a local SQLite FTS5 derived search index (`search-index` / `search`) with per-document hash incremental sync (v2) and SQL pushdown in the Agent Skill, zero-model 7-day behavioral insights (`insights`), and a zero-dependency stdio JSON-RPC 2.0 read-only MCP server (`mcp`).
-- Long-term memory, local model discovery, and observability: add structured activity entity extraction, long-term memory with three-tier sleep consolidation (`consolidate`), and optional sandboxed read-only agent deep summaries (`--agent`); add local Ollama / LM Studio model discovery (`discover-models`), a redacted diagnostic ledger and report exporter (`diagnose`), graded model-failure notification deduplication, and battery/thermal adaptive pacing.
+- Derived search index, weekly insights, and read-only MCP: add a local SQLite FTS5 derived search index (`index` / `search`) with per-document hash incremental sync (v2) and SQL pushdown in the Agent Skill, zero-model 7-day behavioral insights (`insights`), and a zero-dependency stdio JSON-RPC 2.0 read-only MCP server (`mcp`).
+- Long-term memory, local model discovery, and observability: add structured activity entity extraction, long-term memory with three-tier sleep consolidation (`memory-consolidate`), and optional sandboxed read-only agent deep summaries (`--agent-backend`); add local Ollama / LM Studio model discovery (`local-models`), a redacted diagnostic ledger and report exporter (`diagnose`), graded model-failure notification deduplication, and battery/thermal adaptive pacing.
 - Menu bar responsiveness and hot-path performance: add a ScreenCaptureKit timeout watchdog and shareable-content cache, supervisor and screen-lock TTL caches, `AXTextArea`-scoped visible-range checks, reused JSON encoders with zero-copy redaction fast paths, `O_APPEND` ledger writes with lazy trimming, and lightweight list decoding; align pending backlog counts and manual "Generate Now" to the recent window using the real `GenerationLock` probe, move redacted diagnosis copy off the main thread, and keep the status popover at a fixed height.
 - Packaging and documentation: extend `package-release.sh` with `--require-signing`, `--dmg`, deep strict app signature verification, and a temp-dir smoke test; add module postmortems under `docs/postmortem/` and a before-commit documentation sync checklist.
 
@@ -67,7 +73,7 @@
 - Refresh daily activity exports from a single index scan. Daily and weekly report checks read only summaries in the requested period and reuse event timestamps for sealed segments. Exported Markdown retains its format and ordering.
 - In a local benchmark with 2,218 synthetic summaries across 43 days, the same exports took 4.00 seconds instead of 69.22 seconds. All 43 files matched byte for byte.
 
-The Apple Silicon package is ad-hoc signed and is not notarized. See the [installation guide](https://github.com/Chesszyh/ComputerHistory-release/blob/main/docs/distribution.md).
+The Apple Silicon package is ad-hoc signed and is not notarized. See the [installation guide](https://github.com/Chesszyh/ComputerHistory/blob/main/docs/distribution.md).
 
 ## 0.4.1 - 2026-11-19
 
@@ -135,7 +141,7 @@ The Apple Silicon package is ad-hoc signed and is not notarized. See the [instal
 
 ## 0.3.1 - 2026-10-27
 
-The Apple Silicon package uses ad-hoc signing and is not notarized. See the [installation guide](https://github.com/Chesszyh/ComputerHistory-release/blob/main/docs/distribution.md) for first launch and permissions.
+The Apple Silicon package uses ad-hoc signing and is not notarized. See the [installation guide](https://github.com/Chesszyh/ComputerHistory/blob/main/docs/distribution.md) for first launch and permissions.
 
 - Separate activity ownership from summary writing, retain task returns as distinct appearances, and preserve completed generation stages during retries.
 - Allow editing final timeline titles and summaries, associating or separating tasks, and splitting grouped fragments while keeping source evidence read-only.
