@@ -1,0 +1,32 @@
+Sources/ComputerHistoryCore/Models/DeepSeekClient.swift
+  h_a0b60935de1168 15-16,93-106,261-275,408,449-474,623-631,812-820,884-886,892-895
+Sources/ComputerHistoryCore/Models/ModelBudgetIndex.swift
+  h_a0b60935de1168 11-23,49,53-55,64,69-78,88,98,101-102,119-150,157,160
+Sources/ComputerHistoryCore/Models/ModelGroups.swift
+  h_a0b60935de1168 32-35,44-48,57-60,119,142,168,184-187,207-210,222-225,272,282-286,402-405,422,440-443
+Sources/ComputerHistoryCore/Models/ModelPricingPresets.swift
+  h_a0b60935de1168 1-238
+Sources/ComputerHistoryCore/Models/ModelRequest.swift
+  h_a0b60935de1168 22-23,109-113,139-140,167-168
+Sources/ComputerHistoryCore/Models/ModelSettings.swift
+  h_a0b60935de1168 31-45,50,61-64,69,80-83,89,93,103-106,165-178,234,247,251
+Sources/ComputerHistoryCore/Summaries/ActivityReport.swift
+  h_a0b60935de1168 119,255,339,341,348-349,351,354,367-368,458-459,461-462,464-479,481-487,489-497,499-500,503-527,534,536-540,542-564,570-597,650-651,665
+Sources/ComputerHistoryCore/Summaries/ReportBatching.swift
+  h_a0b60935de1168 1-291
+Sources/ComputerHistoryCore/Timeline/ConfigurationDrafts.swift
+  h_a0b60935de1168 91,97,126,132,141,145,150-153,182,204
+Tests/ComputerHistoryCoreTests/ReportBatchingTests.swift
+  h_a0b60935de1168 1-265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "289e3cd15498d6447781e8c1018a6ff5740c1852",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
