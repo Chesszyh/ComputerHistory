@@ -1,0 +1,14 @@
+AGENTS.md
+  h_a0b60935de1168 49-50,58,86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "83c74e0db9b68628e4d98acb434697a9cb5f198a",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
