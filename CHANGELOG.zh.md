@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.9.0 - 2026-12-28
+
 - 新增 Homebrew Cask 分发模板（`packaging/homebrew/computer-history.rb`，含升级停进程、登录项路径差异与 `computer-history-credentials` 钥匙串助手说明）；`scripts/package-release.sh --dmg` 增加 `hdiutil verify` 与 SHA-256 输出；`scripts/test-build-tools.py` 增加 Cask/DMG 契约测试，并润色 README 与分发、采集、隐私文档。
 - 新增可选的带偏移本地时区段目录与诊断足迹时间戳（`config.json` 中 `segmentDirectoryTimeZone: "utc" | "local"`，默认 `"utc"`）：在兼容历史 20 字符 UTC `...Z` 目录的同时支持 24 字符夏令时无歧义格式 `YYYY-MM-DDTHH-MM-SS[+-]HHMM`，移除 `MemoryIndex`、`TraySnapshotLoader`、`TraySnapshotLoader+Timeline` 中基于 `prefix(20)` 的字符串比较，`query_history.py` 同步按真实瞬间排序混存段。
 - 新增可选的内置 `xz` 归档压缩（`config.json` 中 `archiveCompression: "gzip" | "xz"`，默认 `"gzip"`），直接复用系统 Apple `Compression` 框架（`COMPRESSION_LZMA`，零外部依赖）并启用 `F_SETNOSIGPIPE` 保护提前关闭读端；Swift 全链路、`HistoryClearer` 与 Python Skill（标准库 `lzma`）统一兼容混存的 `.jsonl`、`.jsonl.xz` 与 `.jsonl.gz`。

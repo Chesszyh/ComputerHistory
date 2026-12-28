@@ -15,7 +15,7 @@ public enum AppVersion {
     }
 
     /// 供未封装 `.app` 的独立命令行构建使用；与仓库根目录 `VERSION` 的一致性由测试门禁校验。
-    public static let fallbackVersion = "0.8.0"
+    public static let fallbackVersion = "0.9.0"
 
     private static let cachedMetadata: Metadata = loadMetadata()
 

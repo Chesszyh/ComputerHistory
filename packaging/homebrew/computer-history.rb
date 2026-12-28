@@ -1,5 +1,5 @@
 cask "computer-history" do
-  version "0.8.0"
+  version "0.9.0"
   # 正式发布到 Homebrew Tap 时，请替换为对应 GitHub Release DMG 的实际 SHA-256。
   sha256 :no_check
 

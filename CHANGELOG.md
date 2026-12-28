@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.9.0 - 2026-12-28
+
 - Add Homebrew Cask template (`packaging/homebrew/computer-history.rb`) with upgrade/login-item/`computer-history-credentials` caveats, add `hdiutil verify` and SHA-256 output for `--dmg` in `scripts/package-release.sh`, add Cask/DMG contract tests in `scripts/test-build-tools.py`, and polish README/distribution/collector/privacy documentation.
 - Add opt-in offset-tagged local-timezone segment directory names and diagnostic ledger minute stamps (`segmentDirectoryTimeZone: "utc" | "local"`, default `"utc"`): support 24-char DST-safe `YYYY-MM-DDTHH-MM-SS[+-]HHMM` IDs alongside legacy 20-char UTC `...Z` IDs across `SegmentClock`, `MemoryIndex`, `TraySnapshotLoader`, `SegmentPruner`, `HistoryClearer`, `BehaviorRollup`, `SearchIndex`, and `query_history.py`, eliminating raw `prefix(20)` string comparisons.
 - Add opt-in built-in `xz` archive compression (`archiveCompression: "gzip" | "xz"`, default `"gzip"`) powered by Apple's `Compression` framework (`COMPRESSION_LZMA`, zero external dependencies) with `F_SETNOSIGPIPE` early-read safety; update all Swift readers, `HistoryClearer`, and `query_history.py` (stdlib `lzma`) to transparently handle mixed `.jsonl`, `.jsonl.xz`, and `.jsonl.gz` archives.
