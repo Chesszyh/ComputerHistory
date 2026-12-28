@@ -10,8 +10,8 @@
 | `CollectionSession`、`TextInputTracker` | 编排采样、应用策略、归属文本变化 |
 | `UIElementRenderTree`、`UIElementRenderDifference` | 渲染界面树和差分，超预算时回退整树 |
 | `SegmentWriter`、`SegmentPruner`、`HistoryClearer` | 保存事件（写入前经 `SensitiveTextRedactor` 脱敏）、封口元数据、保留清理与显式级联清除 |
-| `BehaviorRollup`、`WeeklyInsights` | 将封口段与离开时段追加到本地行为归档，并计算零 token 七日洞察 |
-| `SearchIndex` | 维护派生本地 SQLite FTS5 增量检索索引（schema v2，按 `doc_id` 哈希增量更新） |
+| `BehaviorRollup`、`WeeklyInsights` | 将封口段（`.jsonl`/`.gz`/`.xz`）与离开时段追加到本地行为归档，并计算零 token 七日洞察与跨天建议 |
+| `SearchIndex` | 维护派生本地 SQLite FTS5 增量检索索引（schema v3，含 `overlay_stamp`，按 `doc_id` 哈希增量更新） |
 | `CollectorProcessLease`、`CollectorSupervisor`、`DiagnosticLedger` | 实例锁、进程身份校验、崩溃重启与脱敏封闭词表诊断账本 |
 | `MemoryGenerator`、`NarrativeGenerator`、`MemorySleepConsolidator`、`SandboxedAgentSummarizer` | 生成十分钟记忆、时间线叙述、长期记忆整合与可选沙箱 Agent 深度总结 |
 | `MCPServer` | 提供零依赖 stdio JSON-RPC 2.0 本地只读 MCP 服务 |
@@ -20,7 +20,9 @@
 
 ## 采集行为与局限
 
-命令行入口每秒检查前台应用与聚焦文本；完整 AX 树在后台读取，完成后在采集线程应用快照，并按完成时刻记录。若上一帧尚未完成，不会并行启动另一帧；应用、窗口或网址切换，以及暂停、安全输入、配置更新、离开电脑或停止会使过期快照失效。键鼠事件使用系统的只读监听模式，采集处理不拦截输入事件。采集器和菜单栏启动时分别设置本进程的[辅助功能消息等待上限](../Sources/ComputerHistoryCore/Accessibility/AccessibilityMessaging.swift)。每条消息各有等待上限，整次查询仍可能包含多条消息。一次读取遇到通信失败便结束，丢弃不完整的快照，恢复后从完整界面建立差分基线；同一 PID 连续 3 次 AX 读取失败起按 30–600 秒指数退避，成功读取或切换窗口／PID 时立即清零。超大 `AXTextArea`（字符数 > 4000）仅读取可见字符范围并添加前缀标记，该预检不对 `AXStaticText` 或 `AXTextField` 执行以避免无效跨进程 IPC。如果仍能确认同一前台窗口，已启用的窗口文字识别可以接续。鼠标与快捷键事件通过系统事件监听取得。点击保留鼠标修饰键，只在已识别的前台应用进程内按鼠标坐标查找控件。命中控件的进程、所属窗口及窗口网址均与采样上下文一致时才记录目标。快捷键记录修饰键与物理键位名称，Shift/Option 加普通字符仍交给文本跟踪器；无修饰键的 Return/Enter 记录为按键事件，它不直接表示消息发送或文档保存成功。拖动与选择变化尚未连接到完整动作采集入口。
+命令行入口每秒检查前台应用、聚焦文本和节流后的文本选区；完整 AX 树在后台读取，完成后在采集线程应用快照，并按完成时刻记录。若上一帧尚未完成，不会并行启动另一帧；应用、窗口或网址切换，以及暂停、安全输入、配置更新、离开电脑或停止会使过期快照失效。键鼠事件使用系统的只读监听模式，采集处理不拦截输入事件。采集器和菜单栏启动时分别设置本进程的[辅助功能消息等待上限](../Sources/ComputerHistoryCore/Accessibility/AccessibilityMessaging.swift)。每条消息各有等待上限，整次查询仍可能包含多条消息。一次读取遇到通信失败便结束，丢弃不完整的快照，恢复后从完整界面建立差分基线；同一 PID 连续 3 次 AX 读取失败起按 30–600 秒指数退避，成功读取或切换窗口／PID 时立即清零。超大 `AXTextArea`（字符数 > 4000）仅读取可见字符范围并添加前缀标记，该预检不对 `AXStaticText` 或 `AXTextField` 执行以避免无效跨进程 IPC。如果仍能确认同一前台窗口，已启用的窗口文字识别可以接续。
+
+鼠标与快捷键事件通过系统事件监听取得。点击保留修饰键，只在已识别的前台应用进程内按坐标查找控件；命中控件的进程、所属窗口及网址均与采样上下文一致时才记录目标。按压移动达到 8 点以上并在松开时仍满足观测策略的拖拽会记录为 `mouse.drag`（含起止端点与距离、时长、峰值速度，拖拽途中不触发跨进程 AX 查询）。聚焦控件的选区变化按至少 0.5 秒节流去重记录为 `selection.changed`（安全控件跳过取值，文本按完整字符截断至 1000 字并经脱敏）。数位板的接近／离开即时记录为 `tablet.gesture`，连续指针和笔触按 `0.5s` 节流并提取压感、倾斜、旋转与语义手势。快捷键记录修饰键与物理键位名称；普通按键只通过内存环形缓冲计算按键间隔中位数／P95 毫秒统计（`dynamics`），不保存原始键码或字符，暂停即清空。Shift/Option 加普通字符仍交给文本跟踪器；无修饰键的 Return/Enter 记录为按键事件，它不直接表示消息发送或文档保存成功。
 
 窗口号优先读取辅助功能的 `AXWindowNumber`。缺失时，通过 Core Graphics 匹配同一进程的屏幕窗口，四条边各允许相差 2 点。这个查询无需屏幕录制权限。若有多个候选窗口，仅在系统返回的窗口名能与辅助功能标题唯一匹配时采用窗口号。窗口号仍无法确定时，在采集进程内比较保留的 AX 窗口引用。窗口标题变化保留基线，网址变化作废旧网页上下文。窗口身份无法确认时只记录可归属的整帧或应用信息，并跳过无法归属的聚焦文本和旧异步结果。AX 节点身份使用 `CFHash` 加同哈希出现序号。哈希碰撞或碰撞节点顺序变化可能影响匹配，不能保证跨帧完全稳定。新采集的差分省略未变化的节点文本；应用、窗口、文档地址、暂停恢复和段边界会建立完整基线。界面内容变化只写入对应的窗口事件，点击与快捷键不重复携带同一帧。差分预算由 `UIElementRenderDifference.defaultLineBudget` 定义。
 
@@ -71,6 +73,8 @@
 | `windowTextApplications` | 窗口文字识别列表的应用标识数组，默认空；例如 `["com.netease.163music"]` |
 | `windowTextDisabledApplications` | 列表中取消勾选的应用标识，默认空；不识别这些应用，但保留界面条目 |
 | `activityWatchEnabled` | 是否读取本机 ActivityWatch 的当前窗口与空闲记录，默认 `false` |
+| `archiveCompression` | 封口事件段压缩格式：`gzip`（默认，兼容旧版）或 `xz`（系统内置 Apple `Compression` `COMPRESSION_LZMA`，无外部依赖） |
+| `segmentDirectoryTimeZone` | 新建段目录与 `diagnostics-ledger.jsonl` 的时间戳时区模式：`utc`（默认，`...Z`）或 `local`（24 字符带偏移本地时间如 `...+0800`，夏令时回拨无歧义）；读取端始终兼容混存 |
 | `redaction` | 本地敏感凭据与 PII 脱敏配置：`{ "enabled": true, "customRules": [], "strictCardLuhn": true }` |
 | `retention.maxTotalBytes` | 可识别段的总量目标；0 禁用容量清理 |
 | `retention.maxAgeDays` | 原始事件段的年龄上限，默认 14 天；0 禁用年龄清理。可在「设置 → 采集范围 → 原始记录保留」修改，容量不足时可提前清理 |
@@ -112,7 +116,8 @@
   collector.log
   segments/<时间戳或时间戳_UUID>/
     events.jsonl         # 活动段
-    events.jsonl.gz      # 已归档段，与上者择一读取
+    events.jsonl.xz      # 已归档段（启用 xz 时生成），读取优先顺序：jsonl > xz > gz
+    events.jsonl.gz      # 已归档段（默认 gzip），与上者择一读取
     metadata.json
   away.json              # 锁屏、休眠与长时间无操作
   behavior-rollup.jsonl  # 独立保留的行为统计与离开时段
@@ -141,7 +146,7 @@
 | 可重建派生索引 | `search-index.sqlite`、`requests/.budget-index-v2` | `search-index.sqlite` schema `"3"`（含 `overlay_stamp`）；版本变化或损坏时可丢弃并从源数据自动重建 |
 | 须向后可读的配置与数据 | `config.json`、`control.json`、`model.json`、`summary.json`、`segments/`、`memories/`、`narrative.json`、`reports/`、`timeline-edits.json`、`timeline-corrections.json`、`long-term-memories*.json` | 尚无独立 schema 字段；新增字段须保持缺省值向后兼容，非法字段或损坏内容须显式报错且不静默重写旧数据 |
 
-JSONL（逐行 JSON）事件逐条追加。新写入的事件、段元数据、运行日志、模型请求及派生记录中的时间字段跟随系统当前时区，并保留 RFC3339 偏移，例如 `2026-10-20T20:00:00+08:00`；旧的 UTC（协调世界时）字符串与旧版数值日期继续可读，不重写历史数据。段目录名仍使用 UTC 作为稳定标识，保持已有引用和清理规则。时间段按绝对时间边界对齐；时长由 `SegmentClock.durationSeconds` 定义。轮转在写入新事件时触发，静默期和暂停期间不会仅因时钟到点就封口。事件编号在同一采集会话内连续，重启重新开始。
+JSONL（逐行 JSON）事件逐条追加。新写入的事件、段元数据、运行日志、模型请求及派生记录中的时间字段跟随系统当前时区，并保留 RFC3339 偏移，例如 `2026-10-20T20:00:00+08:00`；旧的 UTC（协调世界时）字符串与旧版数值日期继续可读，不重写历史数据。段目录名默认使用 UTC（20 字符，`...Z`）保持与旧工具兼容；在 `config.json` 或设置页将 `segmentDirectoryTimeZone` 设为 `local` 后，新建段使用 24 字符带偏移本地时间（如 `2026-12-28T16-30-00+0800`、`2026-11-01T01-30-00-0500`），夏令时回拨的两段仍可唯一区分，读取、排序、清理与检索均按解析后的绝对瞬间对比。时间段按绝对时间边界对齐；时长由 `SegmentClock.durationSeconds` 定义。轮转在写入新事件时触发，静默期和暂停期间不会仅因时钟到点就封口。事件编号在同一采集会话内连续，重启重新开始。
 
 同一时间窗重启使用新的 UUID（随机唯一标识）目录，避免覆盖旧数据。元数据在封口时写入；新版本额外保存首条事件时间用于排序。采集启动持有实例锁后，为旧的未封口段补写恢复元数据，不改写原始事件；无法解码的半行不计入恢复事件数，恢复错误写入日志。写入失败会记录错误；停止时封口失败使采集器返回 74，该退出码会传给监督进程和 `--stop`。存储并非事务日志系统。
 
@@ -151,7 +156,7 @@ JSONL（逐行 JSON）事件逐条追加。新写入的事件、段元数据、�
 
 ## 清理与日志
 
-`memorize` 在生成前用系统 gzip 流式压缩已封口段，成功写出归档后才删除未压缩原文。采集器不在采样线程压缩。生成、排序和统计同时支持已有 JSONL 与压缩段；读取位置以实际目录为准。
+`memorize` 在生成前按 `config.json` 的 `archiveCompression`（默认 `gzip`，可选系统内置 `xz` / `COMPRESSION_LZMA`）流式压缩已封口段，成功原子替换归档后才删除原文与旧格式残留。采集器不在采样线程压缩。生成、排序、统计、清理和 Python Skill（stdlib `lzma`/`gzip`）同时支持混存的 `.jsonl`、`.jsonl.xz` 和 `.jsonl.gz`；读取位置以实际目录为准。
 
 段清理在启动和事件触发的轮转时执行。保护当前段；独立调用清理器时保护排序最新的一段。不能识别时间戳的目录不删除，也不计入可识别段容量。保护段本身可能超过容量目标。
 
@@ -159,7 +164,7 @@ JSONL（逐行 JSON）事件逐条追加。新写入的事件、段元数据、�
 
 年龄清理对未总结或模型失败段使用延长保留时间；容量不足时先淘汰已有可用记忆的段，再淘汰其余旧段，并记录未完成总结的淘汰数量。记忆的 `generation` 字段区分 `model`、`factual` 和 `failed`；旧记忆仍可读取。
 
-`config.json` 的 `retention` 还支持按需配置派生数据与请求台账保留（缺省均为 `0`，表示不自动清理，保持既有数据不被静默删除）：`requestsMaxAgeDays`、`requestsMaxTotalBytes`、`memoriesMaxAgeDays`、`reportsMaxAgeDays`、`behaviorRollupMaxAgeDays`。运行 `computer-history prune [--out <目录>]` 可立即执行清理（采集器在线时仅清理派生数据，原始段继续交由采集器轮转管理）；监督进程会每小时在后台自动触发一次 `prune`。清理 `requests/` 时始终保护当月记录与存活中的 `running` 请求并同步剔除 `.budget-index-v1` 中已删条目，确保当月预算统计准确。清理 `behavior-rollup.jsonl` 采用持锁原地重写以保持 inode，遇到损坏的完整行时直接中止。
+`config.json` 的 `retention` 还支持按需配置派生数据与请求台账保留（缺省均为 `0`，表示不自动清理，保持既有数据不被静默删除）：`requestsMaxAgeDays`、`requestsMaxTotalBytes`、`memoriesMaxAgeDays`、`reportsMaxAgeDays`、`behaviorRollupMaxAgeDays`。运行 `computer-history prune [--out <目录>]` 可立即执行清理（采集器在线时仅清理派生数据，原始段继续交由采集器轮转管理）；监督进程会每小时在后台自动触发一次 `prune`。清理 `requests/` 时始终保护当月记录与存活中的 `running` 请求并同步剔除 `.budget-index-v2` 中已删条目，确保当月预算统计准确。清理 `behavior-rollup.jsonl` 采用持锁原地重写以保持 inode，遇到损坏的完整行时直接中止。
 
 删除失败不会计为成功，也不会扣除其占用。统计不完整时暂停容量清理；能识别的超龄目录仍可能被清理。失败详情写入日志。
 
@@ -171,7 +176,7 @@ JSONL（逐行 JSON）事件逐条追加。新写入的事件、段元数据、�
 computer-history behavior-rollup [--out <目录>]
 ```
 
-从含结束时间的封口段流式读取 JSONL 或 gzip 事件，结合 `away.json` 增量写入 `behavior-rollup.jsonl`。命令打印新增封口段、已归档跳过段及新增或更新的离开日记录数。封口段按段标识去重，旧的未封口或不可读标记可在段封口后补写。每行保存归档时采用的系统时区，切换时区后仍可向同一文件追加。时间偏移以微秒为单位，日期按记录的时区划分。残缺尾行会在追加前修复，归档完整行损坏或读取、写入失败均返回非零退出码。原始事件含坏行时，归档保留可读事件的统计并标记缺损，命令仍会报告错误。
+从含结束时间的封口段流式读取 JSONL、xz 或 gzip 事件，结合 `away.json` 增量写入 `behavior-rollup.jsonl`。命令打印新增封口段、已归档跳过段及新增或更新的离开日记录数。封口段按段标识去重，旧的未封口或不可读标记可在段封口后补写。每行保存归档时采用的系统时区，切换时区后仍可向同一文件追加。时间偏移以微秒为单位，日期按记录的时区划分。残缺尾行会在追加前修复，归档完整行损坏或读取、写入失败均返回非零退出码。原始事件含坏行时，归档保留可读事件的统计并标记缺损，命令仍会报告错误。
 
 监督在启动时补齐尚未归档的封口段，正常运行时在有新段且电源状态允许时启动独立的行为归档任务。关闭总结、使用 `--no-model` 或关闭总结定时周期时仍可自动归档。失败后仍未归档的段可随下一批新段、重启监督或手动运行命令重试。原始段清理会先尝试归档即将删除的封口段，失败写入日志并继续清理。归档文件独立于原始段的保留天数和容量目标。字段与外发范围见[隐私说明](privacy.md#数据保存与删除)。
 

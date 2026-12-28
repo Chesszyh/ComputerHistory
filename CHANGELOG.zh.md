@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- 新增 Homebrew Cask 分发模板（`packaging/homebrew/computer-history.rb`，含升级停进程、登录项路径差异与 `computer-history-credentials` 钥匙串助手说明）；`scripts/package-release.sh --dmg` 增加 `hdiutil verify` 与 SHA-256 输出；`scripts/test-build-tools.py` 增加 Cask/DMG 契约测试，并润色 README 与分发、采集、隐私文档。
+- 新增可选的带偏移本地时区段目录与诊断足迹时间戳（`config.json` 中 `segmentDirectoryTimeZone: "utc" | "local"`，默认 `"utc"`）：在兼容历史 20 字符 UTC `...Z` 目录的同时支持 24 字符夏令时无歧义格式 `YYYY-MM-DDTHH-MM-SS[+-]HHMM`，移除 `MemoryIndex`、`TraySnapshotLoader`、`TraySnapshotLoader+Timeline` 中基于 `prefix(20)` 的字符串比较，`query_history.py` 同步按真实瞬间排序混存段。
+- 新增可选的内置 `xz` 归档压缩（`config.json` 中 `archiveCompression: "gzip" | "xz"`，默认 `"gzip"`），直接复用系统 Apple `Compression` 框架（`COMPRESSION_LZMA`，零外部依赖）并启用 `F_SETNOSIGPIPE` 保护提前关闭读端；Swift 全链路、`HistoryClearer` 与 Python Skill（标准库 `lzma`）统一兼容混存的 `.jsonl`、`.jsonl.xz` 与 `.jsonl.gz`。
+- 接入数位板接近／离开／指针／笔触手势（`tablet.gesture`）、完整鼠标拖拽起止端点（`mouse.drag`）、节流脱敏的文本选区（`selection.changed`）与有界高频键鼠动力学（仅记录按键间隔中位数/P95 毫秒环缓冲、拖拽距离/时长/峰值速度与滚动速度，不保存原始键码或连续轨迹），并在 RunLoop 合并高频事件及脱敏 `tablet.target` 与 `selection.selectedText`。
 - 在 `WeeklyInsights+Suggestions.swift` 中基于跨 `>= 3` 个自然日且单日均活跃 `>= 5` 分钟的重复模式（过滤系统／被动应用）生成可追溯来源记忆的低噪音自动化／Skill 候选建议与可复制 Markdown 草稿，并在菜单栏「更多操作」菜单下新增按需打开的「行为节律与建议」页面（`InsightsPane.swift`）。
 - 产品化行为状态引擎 MVP（`BehaviorStateModels.swift`、`BehaviorRollupReplay.swift`、`BehaviorStateEngine.swift`、`BehaviorOutcomeSignals.swift`）及 `computer-history behavior-state` 命令：直接从 `behavior-rollup.jsonl` 重建逐日行为指标（含跨时区重分桶、跨午夜省略门控及 `sha256` 与旧 `blake2b` 算法隔离），按工作日／周末分桶计算 `Median`/`MAD` 稳健基线与诚实冷启动，仅输出可观测行为节律信号（绝不输出心理诊断或弹窗问卷），支持可选主动标记 `behavior-tags.json` 与离线终端结果证据分类。
 - 新增可复现的纯合成总结质量评测脚本 `scripts/benchmark-summary-quality.py`（默认离线模拟服务、可选 `--live-url`），量化对比无模型事实摘要／精简／完整取材、单次与分批日报（`Map -> Reduce`）以及模拟云端与本机小模型的事实召回、虚构完成、注入防御、Token 与耗时。

@@ -73,5 +73,7 @@ if [[ "$build_dmg" -eq 1 ]]; then
     ditto "$stage/$name/ComputerHistory.app" "$dmg_dir/ComputerHistory.app"
     ln -s /Applications "$dmg_dir/Applications"
     hdiutil create -volname "ComputerHistory" -srcfolder "$dmg_dir" -ov -format UDZO "dist/$name.dmg" >/dev/null
-    printf 'Created dist/%s.dmg\n' "$name"
+    hdiutil verify "dist/$name.dmg" >/dev/null
+    shasum -a 256 "dist/$name.dmg"
+    printf 'Created and verified dist/%s.dmg\n' "$name"
 fi

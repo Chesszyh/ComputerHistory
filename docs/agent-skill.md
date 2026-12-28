@@ -69,7 +69,7 @@ python3 skills/computerhistory-recall/scripts/query_history.py --help
 
 每个 `--query` 是完整的、不区分大小写的字面子串，不分词、不做语义搜索。重复关键词去重后取“或”，按命中词数量降序、活动时间降序排列；日期及应用过滤取交集。无关键词时按活动时间由新到旧。默认返回 8 条，`--limit` 允许 1–50；片段最多 480 个 Unicode 码点，标题及应用等展示字段也有长度限制，来源记忆最多展示 8 个并保留总数。
 
-`--from`、`--to` 都包含边界，按查询时区的自然日筛选；缺省为运行机器的本地时区，可用 `--timezone` 指定 IANA（互联网号码分配机构）时区名。事件和时间线按其时间戳判断。记忆从 UTC 文件名还原开始时刻，已知十分钟／六小时记忆按覆盖区间相交判断，其他粒度按开始时刻判断。日报与周报按其 `key` 和保存的 `timeZone` 还原覆盖区间，不按 `generatedAt` 判断；周报命中某天不代表其中所有内容都发生在那天。
+`--from`、`--to` 都包含边界，按查询时区的自然日筛选；缺省为运行机器的本地时区，可用 `--timezone` 指定 IANA（互联网号码分配机构）时区名。事件和时间线按其时间戳判断。记忆从文件名还原开始时刻（兼容 UTC `...Z` 与带偏移本地时间如 `...+0800`），已知十分钟／六小时记忆按覆盖区间相交判断，其他粒度按开始时刻判断。日报与周报按其 `key` 和保存的 `timeZone` 还原覆盖区间，不按 `generatedAt` 判断；周报命中某天不代表其中所有内容都发生在那天。
 
 `--app` 匹配记录中实际保存的应用名或 Bundle ID 子串，不做别名映射。记忆和时间线通常只保存 Bundle ID，因此可用 `--app com.openai.codex`；若应用显示名无法命中，改用实际 Bundle ID 或关键词。报告没有应用字段，带应用过滤时不会返回报告。
 
@@ -83,7 +83,7 @@ python3 skills/computerhistory-recall/scripts/query_history.py --help
 |---|---|---|
 | `summaries`（默认） | `memories/*.md`、自动叙述缓存 `narrative.json`、`reports/daily/*.json`、`reports/weekly/*.json` | 先定位任务、日期和接续点 |
 | `long_term` | `long-term-memories.json` | 检索经高门槛提炼与睡眠整合的跨天长期记忆 |
-| `events` | `segments/*/events.jsonl` 或 `events.jsonl.gz` | 按需核对文本变化、点击目标、快捷键、选择及界面片段 |
+| `events` | `segments/*/events.jsonl`、`events.jsonl.xz` 或 `events.jsonl.gz` | 按需核对文本变化、点击、拖拽、快捷键、选择、数位板及界面片段 |
 | `all` | 上述三层 | 已确定范围后的联合检索 |
 
 记忆按照 `MemoryWriter.fileName`／`MemoryIndex.parse` 的命名读取，支持旧的 UUID 后缀及当前文件名；只解析本项目生成的简单 frontmatter，不引入通用 YAML 解析器。此前上下文、用户特征及 Citations 引用小节不参与记忆正文匹配，避免把前驱活动归到当前时段。报告只查最终 `body` 与标题，不查完整 `material`。可读导出重复这些数据，本脚本不重复检索导出文件；也不读行为归档、请求台账、配置、日志、回收站或分批缓存。

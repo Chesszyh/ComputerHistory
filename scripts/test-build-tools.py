@@ -195,6 +195,39 @@ class BuildToolsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'did not include 1.2.4'):
                 release.verify_cli_outputs(cli, app_cli, '1.2.4')
 
+    def test_homebrew_cask_template_contract(self):
+        import shutil
+        import subprocess
+        root = Path(__file__).resolve().parent.parent
+        version = (root / 'VERSION').read_text().strip()
+        cask = root / 'packaging/homebrew/computer-history.rb'
+        self.assertTrue(cask.is_file())
+        content = cask.read_text(encoding='utf-8')
+        self.assertIn(f'version "{version}"', content)
+        self.assertIn('depends_on arch: :arm64', content)
+        self.assertIn('app "ComputerHistory.app"', content)
+        self.assertIn('Contents/MacOS/computer-history"', content)
+        self.assertIn('Contents/MacOS/computer-history-menubar"', content)
+        self.assertIn('uninstall launchctl:', content)
+        uninstall_block = content.split('zap trash:', 1)[0]
+        self.assertNotIn('delete:', uninstall_block)
+        self.assertNotIn('~/.computer-history', uninstall_block.split('caveats', 1)[0])
+        self.assertIn('manage-install.py', content)
+        self.assertIn('computer-history-credentials', content)
+        ruby = shutil.which('ruby')
+        if ruby:
+            result = subprocess.run([ruby, '-c', str(cask)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_package_release_dmg_layout(self):
+        root = Path(__file__).resolve().parent.parent
+        script = (root / 'scripts/package-release.sh').read_text(encoding='utf-8')
+        self.assertIn('ln -s /Applications "$dmg_dir/Applications"', script)
+        self.assertIn('hdiutil create', script)
+        self.assertIn('hdiutil verify "dist/$name.dmg"', script)
+        self.assertIn('shasum -a 256 "dist/$name.dmg"', script)
+        self.assertIn('--require-signing', script)
+
 
 if __name__ == '__main__':
     unittest.main()

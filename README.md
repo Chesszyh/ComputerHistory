@@ -1,14 +1,14 @@
 # ComputerHistory
 
-macOS 本地活动记录工具。通过 Accessibility（辅助功能，简称 AX）读取前台应用界面文本，记录窗口变化、点击、快捷键和可归因的文本变化，按时间段保存于本机。辅助功能缺少正文的应用可显式启用[本地窗口文字识别](docs/collector.md#采集行为与局限)。可选接入[本机 ActivityWatch](docs/collector.md#activitywatch-补充来源)补充窗口与空闲记录。支持 DeepSeek、兼容接口的自托管模型与本机模型（Ollama / LM Studio）生成分层记忆摘要，并在菜单栏、CLI（命令行接口）与只读 MCP（Model Context Protocol，模型上下文协议）服务中按需检索。
+macOS 本地活动记录工具。它通过辅助功能（Accessibility，简称 AX）读取前台应用的窗口、点击、快捷键和可归因文本变化，按时间段保存在本机。遇到辅助功能正文缺失的应用时，可以按应用显式启用[本地窗口文字识别](docs/collector.md#采集行为与局限)；也可以接入[本机 ActivityWatch](docs/collector.md#activitywatch-补充来源)补充窗口与空闲元数据。摘要生成支持 DeepSeek、兼容接口的自托管服务和本机模型（Ollama / LM Studio），结果可在菜单栏、命令行（CLI）以及只读 MCP（Model Context Protocol，模型上下文协议）服务里查询。
 
 ## 分层架构
 
 ```text
-采集层（AX / 输入监听 / 受看门狗保护的窗口 OCR / 双重锁屏检测 / 电池与温控自适应降频）
-  → 隐私与存储层（30+ 语种无痕强制拦截 → 两阶段 UTF-8 字节状态机脱敏 → 0o600 分段与事件归档）
-  → 派生索引与统计层（SQLite FTS5 全文索引 / 纯本地行为归档 behavior-rollup.jsonl / 七日洞察）
-  → 可选总结层（--no-model 纯本地事实摘要 / 三档外发策略 / 长期记忆三层睡眠整合 / 沙箱 Agent 后端）
+采集层（AX / 键鼠拖拽·选区·数位板与节奏动力学 / 窗口 OCR 看门狗 / 锁屏检测 / 电源与温控降频）
+  → 隐私与存储层（30+ 语种无痕拦截 → UTF-8 字节状态机脱敏 → 0o600 分段，可选 xz 与本地时区偏移目录）
+  → 派生索引与统计层（SQLite FTS5 schema v3 / behavior-rollup.jsonl / 个人基线与七日洞察建议）
+  → 可选总结层（--no-model 事实摘要 / 四档外发策略 / 长期记忆整合 / 沙箱 Agent 后端）
   → 消费层（原生菜单栏 / CLI / query_history.py Skill / stdio 只读 MCP Server）
 ```
 
@@ -88,7 +88,7 @@ python3 scripts/test-process-control.py "$bin_dir/computer-history"
 
 可安装 [跨 Agent 历史查询 Skill](docs/agent-skill.md)，在其他项目的 Coding Agent 中按需检索本机摘要与原始证据。
 
-历史活动支持[固定十分钟或连续任务两种模式](docs/collector.md#时间线模式编辑与复制)，保存后可选择重算范围；摘要单击立即复制，可通过悬停按钮、右键菜单或展开详情进入编辑；“离开电脑”时段卡片支持填写吃饭、开会、午休等自定义备注并独立保存（不改原始 `away.json`）；连续模式支持任务关联和片段归属纠错，底栏多选支持「选到这里」或 Shift+单击快速选中连续范围后复制。滚动到底部时自动加载更早记录，日期标题自动吸顶。锁屏和长时间无操作分别记录离开原因；具体判定和存储见[采集行为](docs/collector.md#采集行为与局限)。
+历史活动支持[固定十分钟或连续任务两种模式](docs/collector.md#时间线模式编辑与复制)，保存后可自选重算范围。摘要单击即复制，悬停、右键或展开详情可编辑；“离开电脑”时段卡片也能补充吃饭、开会、午休等备注（单独保存，不改原始 `away.json`）。连续模式支持任务关联与片段归属纠错，底栏多选支持「选到这里」或 Shift+单击快速选范围复制。设置页「更多操作 → 行为节律与建议」按需展示基于 `behavior-rollup.jsonl` 的个人基线信号与跨天重复模式建议，不弹问卷、不做心理诊断。锁屏与长时间无操作分别记录离开原因，详见[采集行为](docs/collector.md#采集行为与局限)。
 
 ```bash
 # 不联网：为已封口的段生成事实摘要
@@ -116,6 +116,7 @@ python3 scripts/test-process-control.py "$bin_dir/computer-history"
 
 ## 文档
 
+- [下载、安装、升级与分发](docs/distribution.md)
 - [采集、配置和存储](docs/collector.md)
 - [隐私、外发和数据删除边界](docs/privacy.md)
 - [复盘记录](docs/postmortem/README.md)
