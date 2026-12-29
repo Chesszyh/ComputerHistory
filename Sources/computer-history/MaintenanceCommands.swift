@@ -427,6 +427,24 @@ enum MaintenanceCommands {
             warn("彻底清除不可撤销，请显式传入 --yes 确认。")
             exit(1)
         }
+        let filters = ["--app", "--from", "--to"]
+        let options = filters + ["--scope"]
+        guard !cli.raw.contains(where: { token in options.contains { token.hasPrefix($0 + "=") } }),
+              options.allSatisfy({ flag in cli.raw.filter { $0 == flag }.count <= 1 }) else {
+            warn("清除条件不可重复，请使用 --选项 值 格式。")
+            exit(1)
+        }
+        if filters.contains(where: cli.has) {
+            guard filters.allSatisfy({ flag in
+                cli.value(of: flag).map {
+                    !$0.hasPrefix("--") && !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                } == true
+            }),
+                ["10m", "1h", "today", "all"].contains(cli.value(of: "--scope") ?? "today") else {
+                warn("--app、--from 和 --to 必须同时提供且各指定一次。")
+                exit(1)
+            }
+        }
         let scope: HistoryClearScope
         if let appID = cli.value(of: "--app"),
            let fromRaw = cli.value(of: "--from"),
@@ -449,8 +467,9 @@ enum MaintenanceCommands {
             }
         }
         let report = HistoryClearer.clear(root: root, scope: scope)
+        let status = report.failures.isEmpty ? "已清除" : "清除未完成"
         print(
-            "已清除（\(scope.label)）：段 \(report.segmentsRemoved)（裁剪 \(report.segmentsTrimmed)）、"
+            "\(status)（\(scope.label)）：段 \(report.segmentsRemoved)（裁剪 \(report.segmentsTrimmed)）、"
                 + "记忆 \(report.memoriesRemoved)、叙述 \(report.narrativeItemsRemoved)、"
                 + "请求 \(report.requestsRemoved)、报告 \(report.reportsRemoved)、"
                 + "跳过活动段 \(report.skippedActiveSegments)。"

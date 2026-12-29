@@ -9,6 +9,7 @@
 | [003](003-secure-input-and-window-ocr-context-races.md) | 安全输入、多语言无痕窗口与窗口文字识别看门狗 | `Accessibility`、`Collection` |
 | [004](004-keychain-helper-signing-and-silent-model-failures.md) | 钥匙串助手升级保留与模型健康状态去噪 | `Models`、`scripts` |
 | [005](005-backlog-scope-mismatch-mainthread-freeze-and-hotpaths.md) | 积压口径不一致、主线程同步诊断冻结与热路径写放大 | `Collection`、`Storage`、`menubar` |
+| [006](006-history-and-request-boundaries.md) | 局部清除越界、摘要外发与请求登记 | `Storage`、`Summaries`、`Models` |
 
 ## 编写约定
 

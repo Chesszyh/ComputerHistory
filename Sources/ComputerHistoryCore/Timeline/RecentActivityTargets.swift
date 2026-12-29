@@ -49,18 +49,20 @@ public struct RecentActivityTargets: Sendable, Equatable {
 
         let recentDirs = dirs
             .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
-            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+            .compactMap { url in SegmentClock.date(fromSegmentID: url.lastPathComponent).map { ($0, url) } }
+            .sorted { $0.0 > $1.0 }
             .prefix(maxSegments)
 
         let decoder = EventStreamJSON.makeDecoder(acceptingLegacyNumericDates: true)
         var appMap: [String: AppSession] = [:]
         var domainMap: [String: DomainEntry] = [:]
-        for dir in recentDirs {
+        var previousBundle: String?
+        for (_, dir) in recentDirs.reversed() {
             let eventsURL = EventArchive.eventsURL(in: dir)
             _ = try? EventArchive.withReader(at: eventsURL) { handle in
                 try EventArchive.forEachLine(in: handle) { lineData, _, _ in
                     guard let record = try? decoder.decode(LightweightEvent.self, from: lineData) else { return }
-                    Self.accumulate(record, appMap: &appMap, domainMap: &domainMap)
+                    Self.accumulate(record, previousBundle: &previousBundle, appMap: &appMap, domainMap: &domainMap)
                 }
             }
         }
@@ -71,12 +73,14 @@ public struct RecentActivityTargets: Sendable, Equatable {
 
     private static func accumulate(
         _ record: LightweightEvent,
+        previousBundle: inout String?,
         appMap: inout [String: AppSession],
         domainMap: inout [String: DomainEntry]
     ) {
         if let bundle = record.app?.bundleIdentifier, !bundle.isEmpty {
             let display = record.app?.name?.isEmpty == false ? (record.app?.name ?? bundle) : bundle
-            if var existing = appMap[bundle] {
+            defer { previousBundle = bundle }
+            if previousBundle == bundle, var existing = appMap[bundle] {
                 existing.start = min(existing.start, record.timestamp)
                 existing.end = max(existing.end, record.timestamp)
                 existing.eventCount += 1

@@ -255,6 +255,9 @@ public enum DataRetentionPruner {
             ("reports/daily", "json", false),
             ("reports/weekly", "json", true),
             ("exports/daily", "md", false),
+            ("exports/previews/daily", "md", false),
+            ("exports/previews/weekly", "md", true),
+            ("reports/work", "json", false),
             ("exports/weekly", "md", true),
             ("exports/activities", "md", false),
         ]
@@ -270,14 +273,14 @@ public enum DataRetentionPruner {
                 continue
             }
             for file in files where file.pathExtension == target.ext {
-                let stem = file.deletingPathExtension().lastPathComponent
-                guard let parsed = DateFormatting.parse(
-                    stem,
-                    pattern: "yyyy-MM-dd",
-                    timeZone: calendar.timeZone,
-                    isLenient: false
-                ) else { continue }
-                let boundary = target.isWeekly
+                let period = ReportBatching.cachePeriodID(file)
+                let stem = period.map { String($0.suffix(10)) } ?? file.deletingPathExtension().lastPathComponent
+                let date = DateFormatting.parse(stem, pattern: "yyyy-MM-dd",
+                    timeZone: calendar.timeZone, isLenient: false)
+                // 旧分批文件没有期间信息，只能按文件时间过期。
+                let fallback = target.relative == "reports/work" && period == nil ? FileStamp(file)?.modified : nil
+                guard let parsed = date ?? fallback else { continue }
+                let boundary = target.isWeekly || period?.hasPrefix("weekly-") == true
                     ? (calendar.date(byAdding: .day, value: 6, to: parsed) ?? parsed)
                     : parsed
                 guard boundary < cutoff else { continue }

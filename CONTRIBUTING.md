@@ -87,6 +87,8 @@ Agent Skill 查询测试只使用临时合成历史，覆盖摘要、时间线�
 
 ```bash
 python3 scripts/test-agent-skill.py
+python3 scripts/test-history-integrity.py .build/debug/computer-history
+python3 scripts/test-history-integrity.py .build/release/computer-history
 python3 scripts/benchmark-privacy-and-perf.py .build/release/computer-history
 python3 scripts/benchmark-summary-quality.py .build/release/computer-history
 ```

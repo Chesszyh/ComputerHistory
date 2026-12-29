@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Protect unrelated history during scoped clears, preserve damaged inputs and atomically replace pruned behavior archives.
+- Enforce outbound privacy across model tasks, keep consolidation previews local and read-only, and apply retention to automatic backfill and report caches.
+- Reserve request slots under the ledger lock, account for retries and foreign-currency charges, and refresh literal substring searches after timeline edits.
+- Keep recent blocks across settings saves, isolate typing cadence by window, recheck timed pauses and screen locks, and drain agent output during execution.
+
 ## 0.9.0 - 2026-12-28
 
 - Add Homebrew Cask template (`packaging/homebrew/computer-history.rb`) with upgrade/login-item/`computer-history-credentials` caveats, add `hdiutil verify` and SHA-256 output for `--dmg` in `scripts/package-release.sh`, add Cask/DMG contract tests in `scripts/test-build-tools.py`, and polish README/distribution/collector/privacy documentation.

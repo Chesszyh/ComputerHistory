@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- 局部清除保留无关事件和相邻周报告，保护损坏的事件与长期记忆，原子替换裁剪后的行为归档。
+- 统一模型外发限制，长期记忆预览只读且不联网，自动补写与报告缓存遵循保留策略。
+- 在台账锁内登记请求，计入重试与异币种预算估算，检索同步时间线修改并支持字面子串。
+- 保存设置保留最近新增的屏蔽规则，按窗口隔离按键节奏，复核暂停期限和锁屏状态，运行时持续读取 Agent 输出。
+
 ## 0.9.0 - 2026-12-28
 
 - 新增 Homebrew Cask 分发模板（`packaging/homebrew/computer-history.rb`，含升级停进程、登录项路径差异与 `computer-history-credentials` 钥匙串助手说明）；`scripts/package-release.sh --dmg` 增加 `hdiutil verify` 与 SHA-256 输出；`scripts/test-build-tools.py` 增加 Cask/DMG 契约测试，并润色 README 与分发、采集、隐私文档。

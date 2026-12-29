@@ -129,7 +129,7 @@
   narrative-work/        # 未完成的归属与概览生成缓存
   reports/daily/*.json    # 日报与对应材料
   reports/weekly/*.json   # 周报与对应材料
-  reports/work/*.json     # 分批生成的续跑缓存
+  reports/work/*.json     # 按报告类型和起始日期区分的分批缓存
   exports/               # 可读文本；预览位于 previews/
   backup.json            # 可选的 GitHub 私有备份设置
   backup-status.json     # 最近成功提交与错误
@@ -229,7 +229,9 @@ computer-history behavior-rollup [--out <目录>]
 
 默认日报依次展示进展与产出、明确待办、按主题补充的工作细节，空节省略。跨时段活动用关键动作的时间定位。阅读数量和完成程度需要对应证据，页面显示的总数只描述页面内容。
 
-日报取十分钟记忆的活动正文；缺少模型活动正文时使用已有记忆的事实摘录。周报使用完整日报，手动生成周报会先补齐所需日报。报告材料不混入此前记忆、用户特征小节、原始时序证据和本地引用路径。未在模型配置声明 `contextWindowTokens` 时沿用保守的 `ReportGenerator.materialBatchLimit`（60,000 字符）；声明后按可用输入窗口动态计算单批上限，减少过早切块。多批报告按自然段边界（`### ` / `## ` / `# `）切分，Map 与 Reduce 阶段均按内容哈希（剥离批号与易变状态行）缓存在 `reports/work/` 下，预览转正式或增删前序段时复用未变化批次；Map 阶段最多并发 2 个请求。任意单批或合并请求遇到上下文超限错误时会自动二分拆分重试（最多 6 层）。生成的 `ActivityReport` 记录 `generationStats`（耗时、请求数、缓存命中、批次与 Token）。模型失败、空输出或截断不替换已有报告。全部模型请求沿用 `model.json`、钥匙串、预算及请求台账。`--no-model` 只生成活动材料版报告。
+日报取十分钟记忆的活动正文；缺少模型活动正文时使用已有记忆的事实摘录。周报使用完整日报，手动生成周报会先补齐所需日报。报告材料不混入此前记忆、用户特征小节、原始时序证据和本地引用路径。未在模型配置声明 `contextWindowTokens` 时沿用保守的 `ReportGenerator.materialBatchLimit`（60,000 字符）；声明后按可用输入窗口动态计算单批上限，减少过早切块。多批报告按自然段边界（`### ` / `## ` / `# `）切分，Map 与 Reduce 阶段在同一报告期间内按内容哈希（剥离批号与易变状态行）缓存在 `reports/work/` 下，预览转正式或增删前序段时复用未变化批次；Map 阶段最多并发 2 个请求。任意单批或合并请求遇到上下文超限错误时会自动二分拆分重试（最多 6 层）。生成的 `ActivityReport` 记录 `generationStats`（耗时、含重试和备用模型的实际请求数、缓存命中、批次、Token 与同币种费用）。模型失败、空输出或截断不替换已有报告。实报币种与预算不同且有本币单价时，预算使用本币估算，台账保留原币实报。请求次数检查与登记共用台账锁。全部模型请求沿用 `model.json`、钥匙串、预算及请求台账。`--no-model` 只生成活动材料版报告。
+
+报告保留天数同时适用于预览导出和分批缓存。局部清除只失效受影响日期及其所在周的报告和分批缓存。旧版无期间标记的分批缓存按修改时间过期，局部清除涉及报告时一并失效。最近优先自动补写会跳过超出记忆保留天数的段，显式重算仍可处理。
 
 菜单栏底栏「报告」进入“日报、周报与导出”页，提供日报／周报切换（分别按天／按周步进，周报显示当前周区间）、补零日期选择与日历弹窗、生成／重新生成、复制报告，以及「更多」菜单中的复制给 AI 材料和 Markdown／TXT 导出。复制材料和导出不调用模型，也不受时间线分页条数限制。TXT 导出移除标题标记、粗体和反引号，保留完整文字。
 
@@ -446,12 +448,12 @@ PARAMETER num_predict 2400
 | `search [--query ...] [--source summaries\|long_term\|all] [--raw]` | 查询派生检索索引（默认应用菜单栏编辑／离开备注／置顶／纠错／删除，`--raw` 跳过覆盖层） |
 | `diagnose [--redact] [--file <路径>] [--copy]` | 生成不含正文、标题、URL 与密钥的脱敏诊断摘要 |
 | `pause --duration 30m\|1h\|tomorrow` / `resume` | 定时暂停并在到期后自动恢复，或立即恢复 |
-| `clear --scope 10m\|1h\|today\|all --yes` | 级联清除指定范围的原始段、记忆、叙述、请求、报告与导出（保护正在写入的活动段） |
+| `clear --scope 10m\|1h\|today\|all --yes` | 级联清除指定范围的原始段、记忆、叙述、请求、报告与导出（保护正在写入的活动段）。边界段按事件时间裁剪，损坏段拒绝重写。按应用清除须同时提供 `--app`、`--from`、`--to`，以给定的起止时间为准 |
 | `local-models [--format text\|json]` | 探测本机 Ollama（`127.0.0.1:11434`）或 LM Studio（`127.0.0.1:1234`）可用模型 |
 | `insights [--day yyyy-MM-dd] [--format text\|json]` | 纯本地零 token 7 日行为洞察、跨天重复模式（`>= 3` 天）与低噪音自动化／Skill 候选建议 |
 | `behavior-state [--day yyyy-MM-dd] [--tag <tag>] [--clear-tag]` | 基于 `behavior-rollup.jsonl` 计算工作日／周末 `Median`/`MAD` 个人基线与可观测节律信号（不含心理诊断） |
 | `mcp [--out <目录>]` | 启动零依赖 stdio 只读 MCP 服务器（5 个工具，不含 `clear`） |
-| `memory-consolidate [--extract] [--sleep] [--dry-run]` | 高门槛长期记忆提炼与三层睡眠整合 |
+| `memory-consolidate [--extract] [--sleep] [--dry-run]` | 高门槛长期记忆提炼与三层睡眠整合。`--dry-run` 跳过提炼，仅在本地预览整合，不写入状态 |
 | `memories-longterm [--archived] [--delete <id>] [--clear]` | 查看或清理来自屏幕活动的长期记忆 |
 | `memorize --agent-backend pi\|codex` | 可选的 `sandbox-exec` 只读沙箱 Agent 深度总结后端（受 `--no-model` 与休眠状态约束） |
 

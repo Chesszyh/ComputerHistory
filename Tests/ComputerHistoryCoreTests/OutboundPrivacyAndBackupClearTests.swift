@@ -71,6 +71,12 @@ final class OutboundPrivacyAndBackupClearTests: XCTestCase {
             settings: ModelSettings(baseURL: baseURL, model: "synthetic", requiresAPIKey: false)
         )
 
+        summary.outboundPrivacyLevel = .metadataOnly
+        try summary.save(root: root)
+        for task in ["daily", "weekly", "narrative", "10min"] {
+            XCTAssertThrowsError(try client.complete(system: "sys", user: secret, recordingAt: root, task: task))
+        }
+        XCTAssertNil(capture.lastBody)
         summary.outboundPrivacyLevel = .redactedFull
         try summary.save(root: root)
         _ = try client.complete(
@@ -106,6 +112,24 @@ final class OutboundPrivacyAndBackupClearTests: XCTestCase {
         XCTAssertTrue(records.contains { $0.redactedCount == nil && $0.input.contains(secret) })
     }
 
+    func testConcurrentRequestsReserveLastSlot() throws {
+        let root = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let capture = LoopbackCaptureServer()
+        try capture.start()
+        defer { capture.stop() }
+        let url = URL(string: "http://127.0.0.1:\(capture.port)/v1")!
+        let settings = ModelSettings(baseURL: url, model: "fixture", requiresAPIKey: false, dailyRequestLimit: 1)
+        let client = DeepSeekClient(apiKey: "", baseURL: url, model: "fixture", settings: settings)
+        DispatchQueue.concurrentPerform(iterations: 2) { _ in
+            do {
+                _ = try client.complete(system: "sys", user: "fixture", recordingAt: root, task: "daily")
+            } catch DeepSeekClient.ClientError.budgetExceeded {} catch { XCTFail(String(describing: error)) }
+        }
+        XCTAssertEqual(capture.requestCount, 1)
+        XCTAssertEqual(try ModelBudgetIndex.snapshot(root: root, currency: nil, at: Date()).dailyRequests, 1)
+    }
+
     func testSandboxedAgentRespectsLocalOnlyAndUnredactedFull() throws {
         let root = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -117,6 +141,7 @@ final class OutboundPrivacyAndBackupClearTests: XCTestCase {
         let echoArgs = root.appendingPathComponent("echo-agent.sh")
         let script = """
         #!/bin/sh
+        /bin/dd if=/dev/zero bs=1024 count=512 >&2
         printf '%s\\n' "### Relevant prior context"
         printf '%s\\n' "无。"
         printf '%s\\n' "### Important non-obvious context about the user"
@@ -189,11 +214,22 @@ final class OutboundPrivacyAndBackupClearTests: XCTestCase {
             encoding: .utf8
         )
 
-        let report = HistoryClearer.clear(root: root, scope: .lastTenMinutes, now: now)
+        let currentExport = weeklyExportDir.appendingPathComponent("2026-12-28.md")
+        let work = root.appendingPathComponent("reports/work")
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        let adjacentCache = work.appendingPathComponent("weekly-2026-12-21-map-abc.json")
+        let currentCache = work.appendingPathComponent("weekly-2026-12-28-reduce-abc.json")
+        for url in [currentExport, adjacentCache, currentCache] {
+            try Data("synthetic".utf8).write(to: url)
+        }
+        let report = HistoryClearer.clear(root: root, scope: .lastTenMinutes, now: now, timeZone: .gmt)
         let warning = try XCTUnwrap(report.remoteBackupWarning)
         XCTAssertTrue(warning.contains("example/private-backup"))
         XCTAssertTrue(warning.contains("backup --prune-removed"))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: weeklyExport.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: weeklyExport.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: currentExport.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: adjacentCache.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: currentCache.path))
     }
 }
 
@@ -203,6 +239,12 @@ private final class LoopbackCaptureServer: @unchecked Sendable {
     private let lock = NSLock()
     private var stopped = false
     private(set) var port: UInt16 = 0
+    private var received = 0
+    var requestCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return received
+    }
     private var bodyStorage: String?
 
     var lastBody: String? {
@@ -275,6 +317,7 @@ private final class LoopbackCaptureServer: @unchecked Sendable {
             if let range = data.range(of: Data("\r\n\r\n".utf8)) {
                 let text = String(data: data[range.upperBound...], encoding: .utf8)
                 lock.lock()
+                received += 1
                 bodyStorage = text
                 lock.unlock()
             }

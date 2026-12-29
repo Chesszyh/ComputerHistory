@@ -91,9 +91,15 @@ public enum HistoryClearer {
             scope: scope,
             range: range,
             calendar: calendar,
+            sources: &affectedSegmentIDs,
             affectedDays: &affectedDays,
             report: &report
         )
+        let periods = Set(affectedDays.flatMap { day -> [String] in
+            guard let date = try? ReportPeriod.parseDay(day, timeZone: timeZone) else { return [] }
+            return ReportKind.allCases.map { ReportPeriod(kind: $0, date: date, timeZone: timeZone).id }
+        })
+        affectedSegmentIDs.formUnion(periods)
         clearRequests(
             root: root,
             scope: scope,
@@ -105,6 +111,7 @@ public enum HistoryClearer {
             root: root,
             scope: scope,
             affectedDays: affectedDays,
+            periods: periods,
             report: &report
         )
         if case .all = scope {
@@ -113,7 +120,8 @@ public enum HistoryClearer {
             removeIfExists(root.appendingPathComponent(LongTermMemoryStore.archiveFileName), report: &report)
             removeIfExists(root.appendingPathComponent(LongTermMemoryStore.extractStateFileName), report: &report)
         }
-        _ = try? SearchIndex.sync(root: root, rebuild: true, timeZone: timeZone)
+        do { try SearchIndex.sync(root: root, rebuild: true, timeZone: timeZone) }
+        catch { report.failures.append("重建检索索引失败：\(error)") }
         let backupSettings = try? BackupSettings.load(root: root)
         let backupStatus = BackupStatus.load(root: root)
         if backupSettings?.enabled == true || backupStatus.lastSuccess != nil {
@@ -154,8 +162,11 @@ public enum HistoryClearer {
             let segEnd = metadata?.endedAt ?? segStart.addingTimeInterval(SegmentClock.durationSeconds)
             guard segEnd >= range.start && segStart <= range.end else { continue }
 
-            if case .applicationSession(let bundleID, let s, let e) = scope {
-                let outcome = trimSegment(entry, metaURL: metaURL, metadata: metadata, bundleID: bundleID, start: s, end: e)
+            let target: String?
+            if case .applicationSession(let bundle, _, _) = scope { target = bundle } else { target = nil }
+            if target != nil || segStart < range.start || segEnd > range.end {
+                let outcome = trimSegment(entry, metaURL: metaURL, metadata: metadata,
+                    bundleID: target, start: range.start, end: range.end)
                 switch outcome {
                 case .untouched: continue
                 case .trimmed:
@@ -190,17 +201,17 @@ public enum HistoryClearer {
         _ directory: URL,
         metaURL: URL,
         metadata: EventStreamMetadata?,
-        bundleID: String,
+        bundleID: String?,
         start: Date,
         end: Date
     ) -> TrimOutcome {
         let eventsURL = EventArchive.eventsURL(in: directory)
-        guard let (records, _) = try? EventArchive.readSegment(at: eventsURL) else {
+        guard let (records, damage) = try? EventArchive.readSegment(at: eventsURL), damage == nil else {
             return .failed("无法读取段 \(directory.lastPathComponent)")
         }
         let kept = records.filter { record in
             if record.kind == .sessionStarted || record.kind == .sessionEnded { return true }
-            let isTargetApp = record.app?.bundleIdentifier == bundleID
+            let isTargetApp = bundleID == nil || record.app?.bundleIdentifier == bundleID
             let insideWindow = record.timestamp >= start && record.timestamp <= end
             return !(isTargetApp && insideWindow)
         }
@@ -209,22 +220,20 @@ public enum HistoryClearer {
         if substantive.isEmpty { return .removed }
 
         do {
-            let encoder = EventStreamJSON.makeEncoder()
+            let encoder = EventStreamJSON.makeEncoder(preservingSubseconds: true)
             var output = Data()
             for record in kept {
                 output.append(try encoder.encode(record))
                 output.append(0x0A)
             }
             let plainURL = directory.appendingPathComponent("events.jsonl")
-            let gzURL = directory.appendingPathComponent("events.jsonl.gz")
-            let xzURL = directory.appendingPathComponent("events.jsonl.xz")
             try output.write(to: plainURL, options: .atomic)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: plainURL.path)
-            if FileManager.default.fileExists(atPath: gzURL.path) {
-                try? FileManager.default.removeItem(at: gzURL)
-            }
-            if FileManager.default.fileExists(atPath: xzURL.path) {
-                try? FileManager.default.removeItem(at: xzURL)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: plainURL.path)
+            for ext in EventArchive.archivedExtensions {
+                let archive = plainURL.appendingPathExtension(ext)
+                if FileManager.default.fileExists(atPath: archive.path) {
+                    try FileManager.default.removeItem(at: archive)
+                }
             }
             if var updatedMeta = metadata {
                 updatedMeta.eventCount = kept.count
@@ -269,12 +278,16 @@ public enum HistoryClearer {
             if case .applicationSession = scope {
                 matchesTime = matchesSegment
             } else {
+                // 原始段仍在且未裁剪时，不能仅凭推算的十分钟区间删除其记忆。
+                let source = root.appendingPathComponent("segments").appendingPathComponent(entry.sourceSegmentID)
                 matchesTime = segEnd >= range.start && entry.startedAt <= range.end
+                    && (scope == .all || !FileManager.default.fileExists(atPath: source.path))
             }
             if matchesSegment || matchesTime {
                 if removeItem(file, report: &report) {
                     report.memoriesRemoved += 1
                     affectedSegmentIDs.insert(entry.sourceSegmentID)
+                    affectedSegmentIDs.insert(file.lastPathComponent)
                     affectedDays.insert(DateFormatting.day(entry.startedAt, timeZone: calendar.timeZone))
                 }
             }
@@ -286,14 +299,14 @@ public enum HistoryClearer {
         scope: HistoryClearScope,
         range: (start: Date, end: Date),
         calendar: Calendar,
+        sources: inout Set<String>,
         affectedDays: inout Set<String>,
         report: inout HistoryClearReport
     ) {
         let narrativeURL = root.appendingPathComponent("narrative.json")
-        guard FileManager.default.fileExists(atPath: narrativeURL.path) else { return }
         if case .all = scope {
             let previous = ActivityNarrative.load(root: root).items.count
-            if removeItem(narrativeURL, report: &report) {
+            if FileManager.default.fileExists(atPath: narrativeURL.path), removeItem(narrativeURL, report: &report) {
                 report.narrativeItemsRemoved += previous
             }
             removeIfExists(root.appendingPathComponent("timeline-edits.json"), report: &report)
@@ -305,6 +318,11 @@ public enum HistoryClearer {
         let before = narrative.items.count
         narrative.items.removeAll { item in
             let itemDay = DateFormatting.day(item.timestamp, timeZone: calendar.timeZone)
+            if !sources.isDisjoint(with: item.sourceMemories) {
+                sources.insert(item.id)
+                affectedDays.insert(itemDay)
+                return true
+            }
             let inside = item.timestamp >= range.start && item.timestamp <= range.end
             if case .applicationSession(let bundleID, _, _) = scope {
                 let hit = inside && item.apps.contains { $0 == bundleID }
@@ -360,6 +378,7 @@ public enum HistoryClearer {
         root: URL,
         scope: HistoryClearScope,
         affectedDays: Set<String>,
+        periods: Set<String>,
         report: inout HistoryClearReport
     ) {
         if case .all = scope {
@@ -372,7 +391,17 @@ public enum HistoryClearer {
             return
         }
         guard !affectedDays.isEmpty else { return }
-        var removedWeeklyKeys: [String] = []
+        let work = root.appendingPathComponent("reports/work")
+        if FileManager.default.fileExists(atPath: work.path) {
+            do {
+                for file in try FileManager.default.contentsOfDirectory(at: work, includingPropertiesForKeys: nil)
+                    where file.pathExtension == "json" {
+                    if let id = ReportBatching.cachePeriodID(file), !periods.contains(id) { continue }
+                    removeIfExists(file, report: &report)
+                }
+            } catch { report.failures.append("读取报告缓存失败：\(error)") }
+        }
+        let removedWeeklyKeys = periods.filter { $0.hasPrefix("weekly-") }.map { String($0.dropFirst(7)) }
         for kind in ReportKind.allCases {
             let dir = root.appendingPathComponent("reports/\(kind.rawValue)")
             guard let files = try? FileManager.default.contentsOfDirectory(
@@ -381,10 +410,9 @@ public enum HistoryClearer {
             ) else { continue }
             for file in files where file.pathExtension == "json" {
                 let key = file.deletingPathExtension().lastPathComponent
-                if kind == .weekly || affectedDays.contains(key) {
+                if periods.contains("\(kind.rawValue)-\(key)") {
                     if removeItem(file, report: &report) {
                         report.reportsRemoved += 1
-                        if kind == .weekly { removedWeeklyKeys.append(key) }
                     }
                 }
             }
@@ -393,7 +421,6 @@ public enum HistoryClearer {
             for rel in [
                 "exports/activities/\(day).md",
                 "exports/daily/\(day).md",
-                "exports/weekly/\(day).md",
                 "exports/previews/daily/\(day).md",
             ] {
                 removeIfExists(root.appendingPathComponent(rel), report: &report)
@@ -401,6 +428,7 @@ public enum HistoryClearer {
         }
         // 删除周报 JSON 时同步移除对应 exports/weekly/<week>.md。
         for key in removedWeeklyKeys {
+            removeIfExists(root.appendingPathComponent("exports/previews/weekly/\(key).md"), report: &report)
             removeIfExists(root.appendingPathComponent("exports/weekly/\(key).md"), report: &report)
         }
         removeIfExists(root.appendingPathComponent("narrative-work"), report: &report)
