@@ -1,0 +1,33 @@
+Sources/ComputerHistoryCore/Storage/SearchIndex.swift
+  s_2157df169ac7ec::t_8e46d7b8264c4f 331,772,775
+  s_2157df169ac7ec::t_dbeebff8467863 234,323,330
+docs/agent-skill.md
+  s_2157df169ac7ec::t_69ee756067be14 103
+Sources/ComputerHistoryCore/Storage/FileStamp.swift
+  s_2157df169ac7ec::t_dbeebff8467863 7,18
+Sources/ComputerHistoryCore/MCP/MCPServer.swift
+  s_2157df169ac7ec::t_d81d9a727e55d5 199
+skills/computerhistory-recall/scripts/query_history.py
+  s_2157df169ac7ec::t_dbeebff8467863 775-781
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e8f06329ac48994353a178889d25def5d0b2b91c",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_2157df169ac7ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c2ca-8078-7273-9b05-d17fc82defd2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
