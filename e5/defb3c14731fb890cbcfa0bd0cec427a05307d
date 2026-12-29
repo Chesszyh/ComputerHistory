@@ -1,0 +1,59 @@
+docs/postmortem/README.md
+  s_2157df169ac7ec::t_150a17e512e802 12
+Tests/ComputerHistoryCoreTests/OutboundPrivacyAndBackupClearTests.swift
+  s_2157df169ac7ec::t_8e46d7b8264c4f 78,128,217-225,229-232
+  s_2157df169ac7ec::t_7c5bde21a06187 74-77,79,115-127,129-132,144,242-247,320
+CHANGELOG.zh.md
+  s_2157df169ac7ec::t_69ee756067be14 5-9
+Sources/ComputerHistoryCore/Storage/DataRetentionPruner.swift
+  s_2157df169ac7ec::t_70f478327d1f2c 277
+  s_2157df169ac7ec::t_8e46d7b8264c4f 258-260,276,278-283
+docs/postmortem/006-history-and-request-boundaries.md
+  s_2157df169ac7ec::t_150a17e512e802 1-15
+Sources/computer-history/MaintenanceCommands.swift
+  s_2157df169ac7ec::t_f940b91c435bd5 431-436,439,442
+  s_2157df169ac7ec::t_70f478327d1f2c 470,472
+  s_2157df169ac7ec::t_73e28d4ea4c9d0 430,437-438,440-441,443-447
+Sources/ComputerHistoryCore/Storage/HistoryClearer.swift
+  s_2157df169ac7ec::t_8e46d7b8264c4f 394-403,431
+  s_2157df169ac7ec::t_dbeebff8467863 94,98-102,114,123-124,165-169,204,209,214,290,302,309,321-325,381,404,413
+  s_2157df169ac7ec::t_70f478327d1f2c 223,231-236,281-282,284
+Tests/ComputerHistoryCoreTests/HistoryIntegrityTests.swift
+  s_2157df169ac7ec::t_f940b91c435bd5 11,15,30,43,60,70,81,101,103-119,136
+  s_2157df169ac7ec::t_70f478327d1f2c 127-135
+  s_2157df169ac7ec::t_2cdaafda172362 1-10,12-14,16-29,31-42,44-59,61-69,71-80,82-100,102,120-126,137
+scripts/test-history-integrity.py
+  s_2157df169ac7ec::t_f700f9306d4590 71
+  s_2157df169ac7ec::t_3ac5c12642c724 2-3,78-140
+  s_2157df169ac7ec::t_a7c703fa4a6ddd 1,4-70,72-77
+CONTRIBUTING.md
+  s_2157df169ac7ec::t_14484ed74e7d4b 90-91
+docs/collector.md
+  s_2157df169ac7ec::t_69ee756067be14 132,232-234,451,456
+CHANGELOG.md
+  s_2157df169ac7ec::t_69ee756067be14 5-9
+Sources/ComputerHistoryCore/Timeline/RecentActivityTargets.swift
+  s_2157df169ac7ec::t_70f478327d1f2c 52-53,60
+  s_2157df169ac7ec::t_dbeebff8467863 59,65,76,82-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e5defb3c14731fb890cbcfa0bd0cec427a05307d",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_2157df169ac7ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c2ca-8078-7273-9b05-d17fc82defd2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
