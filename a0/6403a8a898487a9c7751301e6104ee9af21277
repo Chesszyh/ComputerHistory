@@ -1,0 +1,62 @@
+Sources/ComputerHistoryCore/Summaries/SandboxedAgentSummarizer.swift
+  s_2157df169ac7ec::t_f940b91c435bd5 33
+  s_2157df169ac7ec::t_73e28d4ea4c9d0 157-158,162
+  s_2157df169ac7ec::t_9c0e21c0175de0 417-424,435-437,440-441,451-458
+docs/privacy.md
+  s_2157df169ac7ec::t_69ee756067be14 61
+  s_2157df169ac7ec::t_14484ed74e7d4b 59
+Sources/ComputerHistoryCore/Models/ModelPricingPresets.swift
+  s_2157df169ac7ec::t_f940b91c435bd5 166-169
+  s_2157df169ac7ec::t_0d1e0b88c9d7cf 146-147
+Sources/computer-history/SummaryCommands.swift
+  s_2157df169ac7ec::t_8e46d7b8264c4f 102
+  s_2157df169ac7ec::t_73e28d4ea4c9d0 380
+Sources/ComputerHistoryCore/Models/ModelBudgetIndex.swift
+  s_2157df169ac7ec::t_f940b91c435bd5 18-19,55,83-85,87-110,157-161
+  s_2157df169ac7ec::t_70f478327d1f2c 137-139
+  s_2157df169ac7ec::t_47bc3943bd3fe7 111-120,122-126,128-136,141-145,148-156,162-173,175
+Sources/ComputerHistoryCore/Summaries/SummarySettings.swift
+  s_2157df169ac7ec::t_8e46d7b8264c4f 18
+  s_2157df169ac7ec::t_70f478327d1f2c 36
+  s_2157df169ac7ec::t_73e28d4ea4c9d0 17
+Sources/ComputerHistoryCore/Summaries/LongTermMemory.swift
+  s_2157df169ac7ec::t_73e28d4ea4c9d0 154,169,184-193
+  s_2157df169ac7ec::t_0385e3926cbfc3 194-195
+Sources/ComputerHistoryCore/Summaries/MemoryGenerator.swift
+  s_2157df169ac7ec::t_73e28d4ea4c9d0 160
+  s_2157df169ac7ec::t_dbeebff8467863 231-236
+Sources/ComputerHistoryCore/Summaries/MemorySleepConsolidator.swift
+  s_2157df169ac7ec::t_73e28d4ea4c9d0 105,107,196,198,212,215
+  s_2157df169ac7ec::t_8e46d7b8264c4f 225
+Sources/ComputerHistoryCore/Summaries/ReportBatching.swift
+  s_2157df169ac7ec::t_8e46d7b8264c4f 184-188
+  s_2157df169ac7ec::t_5b3beb1bdf67f2 72-74,77,83-91,189-190
+Sources/ComputerHistoryCore/Models/DeepSeekClient.swift
+  s_2157df169ac7ec::t_73e28d4ea4c9d0 120,335-336,475-476,620,624-627,681
+  s_2157df169ac7ec::t_405ab326724b0c 119,677-680,682-683,819-821
+Sources/ComputerHistoryCore/Models/ModelRequest.swift
+  s_2157df169ac7ec::t_6585cf0a3ba365 22,34-37,43
+Sources/ComputerHistoryCore/Summaries/ActivityReport.swift
+  s_2157df169ac7ec::t_bc0a6a5aef4797 462,484,549,654-655
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a06403a8a898487a9c7751301e6104ee9af21277",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_2157df169ac7ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c2ca-8078-7273-9b05-d17fc82defd2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
