@@ -196,9 +196,7 @@ public final class MCPServer: Sendable {
 
     private func callSearch(args: [String: Any]) throws -> String {
         let includeRaw = (args["include_raw"] as? Bool) ?? false
-        if !includeRaw {
-            _ = try? SearchIndex.sync(root: root)
-        }
+
         let source = (args["source"] as? String) ?? "summaries"
         let kinds: Set<String>
         switch source {

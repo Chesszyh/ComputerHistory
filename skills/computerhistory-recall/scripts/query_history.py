@@ -760,10 +760,6 @@ def _try_sqlite_search(history, args, zone, terms):
             return None
         kinds = ("long_term",) if args.source == "long_term" else ("memory", "narrative", "daily", "weekly", "away")
         placeholders = ",".join("?" for _ in kinds)
-        use_fts = bool(terms) and all(
-            len(t) >= 2 and all(ch.isascii() and (ch.isalnum() or ch in ("_", "-")) for ch in t)
-            for t in terms
-        )
         where_clauses = [f"d.kind IN ({placeholders})"]
         params = list(kinds)
         if args.from_day:
@@ -776,24 +772,13 @@ def _try_sqlite_search(history, args, zone, terms):
             where_clauses.append("d.started_at < ?")
             params.append(day_end.timestamp() + 1)
         where_sql = " AND ".join(where_clauses)
-        if use_fts:
-            fts_query = " OR ".join(f'"{t}"' for t in terms)
-            rows = conn.execute(
-                f"SELECT d.doc_id, d.kind, d.source_path, d.started_at, d.ended_at, "
-                f"d.title, d.apps, d.generation, d.evidence, d.body, "
-                f"d.task_title, d.pinned, d.manual_edited "
-                f"FROM documents_fts f JOIN documents d ON d.rowid = f.rowid "
-                f"WHERE documents_fts MATCH ? AND {where_sql}",
-                [fts_query, *params],
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                f"SELECT d.doc_id, d.kind, d.source_path, d.started_at, d.ended_at, "
-                f"d.title, d.apps, d.generation, d.evidence, d.body, "
-                f"d.task_title, d.pinned, d.manual_edited "
-                f"FROM documents d WHERE {where_sql}",
-                params,
-            ).fetchall()
+        rows = conn.execute(
+            f"SELECT d.doc_id, d.kind, d.source_path, d.started_at, d.ended_at, "
+            f"d.title, d.apps, d.generation, d.evidence, d.body, "
+            f"d.task_title, d.pinned, d.manual_edited "
+            f"FROM documents d WHERE {where_sql}",
+            params,
+        ).fetchall()
     except sqlite3.Error:
         return None
     finally:

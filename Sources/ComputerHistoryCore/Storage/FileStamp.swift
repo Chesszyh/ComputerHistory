@@ -4,6 +4,7 @@ import Darwin
 struct FileStamp: Equatable, Sendable {
     var size: UInt64
     var modified: Date
+    var modifiedNanos: Int64
     var inode: UInt64
 
     init?(_ url: URL, followsSymlinks: Bool = false) {
@@ -14,6 +15,7 @@ struct FileStamp: Equatable, Sendable {
         }
         guard result == 0 else { return nil }
         size = UInt64(max(0, value.st_size))
+        modifiedNanos = Int64(value.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(value.st_mtimespec.tv_nsec)
         modified = Date(timeIntervalSince1970: Double(value.st_mtimespec.tv_sec)
             + Double(value.st_mtimespec.tv_nsec) / 1_000_000_000)
         inode = UInt64(value.st_ino)

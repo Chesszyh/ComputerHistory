@@ -231,7 +231,7 @@ public enum SearchIndex {
 
     public static func stampString(for url: URL) -> String? {
         guard let stamp = FileStamp(url) else { return nil }
-        let nanos = Int64(stamp.modified.timeIntervalSince1970 * 1_000_000_000)
+        let nanos = stamp.modifiedNanos
         return "\(stamp.size):\(nanos):\(stamp.inode)"
     }
 
@@ -320,25 +320,15 @@ public enum SearchIndex {
             return searchRaw(root: root, query: query)
         }
         let dbURL = fileURL(root: root)
-        if !FileManager.default.fileExists(atPath: dbURL.path) {
-            try sync(root: root, rebuild: false, timeZone: query.timeZone)
-        }
+        try sync(root: root, rebuild: false, timeZone: query.timeZone)
         guard let handle = try openReadOnly(dbURL: dbURL) else { return [] }
         defer { sqlite3_close(handle) }
 
         let activeKinds = query.kinds.isEmpty
             ? Set(["memory", "narrative", "daily", "weekly", "away"])
             : query.kinds
-        let trimmedTerms = query.terms
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-            .filter { !$0.isEmpty }
-        let useFTS = !trimmedTerms.isEmpty && trimmedTerms.allSatisfy(isPureASCIIToken)
-
-        let rows = try fetchCandidates(
-            handle,
-            kinds: activeKinds,
-            ftsQuery: useFTS ? trimmedTerms.map { "\"\($0)\"" }.joined(separator: " OR ") : nil
-        )
+        // 分词匹配会遗漏单词内部的字面子串。
+        let rows = try fetchCandidates(handle, kinds: activeKinds)
         return scoreAndSortRows(rows, query: query)
     }
 
@@ -393,12 +383,6 @@ public enum SearchIndex {
             return ($0.hit.pinned == true) && ($1.hit.pinned != true)
         }
         return Array(scored.prefix(query.limit).map(\.hit))
-    }
-
-    private static func isPureASCIIToken(_ text: String) -> Bool {
-        text.count >= 2 && text.unicodeScalars.allSatisfy {
-            $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-")
-        }
     }
 
     private static func splitList(_ value: String) -> [String] {
@@ -785,23 +769,10 @@ public enum SearchIndex {
 
     private static func fetchCandidates(
         _ db: OpaquePointer,
-        kinds: Set<String>,
-        ftsQuery: String?
+        kinds: Set<String>
     ) throws -> [DocumentRow] {
         let placeholders = kinds.map { _ in "?" }.joined(separator: ",")
-        let sql: String
-        if ftsQuery != nil {
-            sql = """
-            SELECT d.doc_id, d.kind, d.source_path, d.started_at, d.ended_at, d.local_date,
-                   d.title, d.apps, d.projects, d.topics, d.identifiers, d.references_text,
-                   d.generation, d.evidence, d.body, d.stamp,
-                   d.task_title, d.pinned, d.manual_edited
-            FROM documents_fts f
-            JOIN documents d ON d.rowid = f.rowid
-            WHERE documents_fts MATCH ? AND d.kind IN (\(placeholders))
-            """
-        } else {
-            sql = """
+        let sql = """
             SELECT doc_id, kind, source_path, started_at, ended_at, local_date,
                    title, apps, projects, topics, identifiers, references_text,
                    generation, evidence, body, stamp,
@@ -809,17 +780,12 @@ public enum SearchIndex {
             FROM documents
             WHERE kind IN (\(placeholders))
             """
-        }
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
             throw ReportError.invalid("准备检索查询失败。")
         }
         defer { sqlite3_finalize(stmt) }
         var bindIndex: Int32 = 1
-        if let ftsQuery {
-            bindText(stmt, index: bindIndex, value: ftsQuery)
-            bindIndex += 1
-        }
         for kind in kinds.sorted() {
             bindText(stmt, index: bindIndex, value: kind)
             bindIndex += 1
