@@ -9,12 +9,20 @@ extension BehaviorRollup {
         var origin: Int64?
     }
 
-    /// 按天数原地裁剪过期的行为归档行，保持同一文件 inode 以兼容并发读锁。
+    /// 读写与裁剪共用独立锁，避免原子替换后并发追加仍写到旧文件。
     ///
     /// 遇不可解析的完整损坏行时中止并抛错，避免静默截断已有统计。
     public mutating func prune(olderThanDays days: Int, now: Date = Date()) throws -> Int {
+        try prune(olderThanDays: days, now: now) { data, url in
+            try data.write(to: url, options: .atomic)
+        }
+    }
+
+    mutating func prune(olderThanDays days: Int, now: Date, replace: (Data, URL) throws -> Void) throws -> Int {
         guard days > 0 else { return 0 }
         let fileURL = root.appendingPathComponent(Self.filename)
+        let lock = try lockArchive(writing: true)
+        defer { close(lock) }
         let flags = O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC
         let fd = open(fileURL.path, flags, mode_t(0o600))
         guard fd >= 0 else {
@@ -26,15 +34,6 @@ extension BehaviorRollup {
             )
         }
         defer { close(fd) }
-        while flock(fd, LOCK_EX) != 0 {
-            if errno != EINTR {
-                throw NSError(
-                    domain: NSPOSIXErrorDomain,
-                    code: Int(errno),
-                    userInfo: [NSLocalizedDescriptionKey: "加锁 \(Self.filename) 失败：\(String(cString: strerror(errno)))"]
-                )
-            }
-        }
 
         var info = stat()
         guard fstat(fd, &info) == 0 else {
@@ -69,7 +68,7 @@ extension BehaviorRollup {
             calendar: calendar
         )
         guard removedCount > 0 else { return 0 }
-        try Self.rewriteLockedFile(fd: fd, data: kept)
+        try replace(kept, fileURL)
         resetIndex()
         return removedCount
     }
@@ -116,39 +115,6 @@ extension BehaviorRollup {
             kept.append(trailingIncomplete)
         }
         return (kept, removedCount)
-    }
-
-    private static func rewriteLockedFile(fd: Int32, data: Data) throws {
-        guard ftruncate(fd, 0) == 0, lseek(fd, 0, SEEK_SET) == 0 else {
-            throw NSError(
-                domain: NSPOSIXErrorDomain,
-                code: Int(errno),
-                userInfo: [NSLocalizedDescriptionKey: "截断 \(filename) 失败"]
-            )
-        }
-        try data.withUnsafeBytes { rawBuffer in
-            guard let base = rawBuffer.baseAddress else { return }
-            var written = 0
-            while written < rawBuffer.count {
-                let step = Darwin.write(fd, base.advanced(by: written), rawBuffer.count - written)
-                if step < 0 {
-                    if errno == EINTR { continue }
-                    throw NSError(
-                        domain: NSPOSIXErrorDomain,
-                        code: Int(errno),
-                        userInfo: [NSLocalizedDescriptionKey: "写回 \(filename) 失败"]
-                    )
-                }
-                written += step
-            }
-        }
-        if fsync(fd) != 0 {
-            throw NSError(
-                domain: NSPOSIXErrorDomain,
-                code: Int(errno),
-                userInfo: [NSLocalizedDescriptionKey: "同步 \(filename) 失败"]
-            )
-        }
     }
 
     private static func retentionDay(for header: RetentionHeader, calendar: Calendar) -> String? {

@@ -158,10 +158,8 @@ enum CollectCommand {
             var control = CollectorControl.load(root: root)
             if !control.recording, control.effectiveRecording(at: now) {
                 do {
-                    try CollectorControl.update(root: root, recording: true, pauseResumeAt: .some(nil))
-                    control.recording = true
-                    control.pauseResumeAt = nil
-                    print("定时暂停已到期，自动恢复记录。")
+                    control = try CollectorControl.resumeIfExpired(root: root, now: now)
+                    if control.recording { print("定时暂停已到期，自动恢复记录。") }
                 } catch {
                     warn("定时暂停到期后写回恢复状态失败：\(error)")
                 }

@@ -39,6 +39,13 @@ struct SettingsRegression {
         let model = StatusModel(root: root, commandExecutable: command)
         defer { model.shutdown() }
         model.loadConfigurationDrafts()
+        stage("recent blocks survive saving the current draft")
+        model.blockRecentApp("example.blocked")
+        model.blockRecentDomain("blocked.example")
+        model.saveCollectorConfiguration()
+        let savedPolicy = try CollectorConfig.load(rootDirectory: root).policy
+        precondition(savedPolicy.blocklist.contains(.application("example.blocked")))
+        precondition(savedPolicy.blocklist.contains(.domain("blocked.example")))
         stage("OCR application checkboxes")
         model.collectorDraft.windowTextApplications = ["example.synthetic-ocr"]
         let ocrHost = NSHostingView(rootView: ApplicationListEditor(

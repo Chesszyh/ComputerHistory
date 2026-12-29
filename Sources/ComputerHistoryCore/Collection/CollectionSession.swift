@@ -165,7 +165,7 @@ public final class CollectionSession {
     let secureInput: SecureInputMonitor
     var appliedSecureInputEpoch = 0
     var redactor: SensitiveTextRedactor
-    var screenLockOverride: Bool?
+    var screenLockUntil: Date?
     var axFailureCounts: [Int32: Int] = [:]
     var axBackoffUntil: [Int32: Date] = [:]
     static let axBackoffSchedule: [TimeInterval] = [30, 60, 120, 240, 480, 600]
@@ -286,7 +286,7 @@ public final class CollectionSession {
     }
 
     public func observeScreenLock(_ locked: Bool, at now: Date = Date()) {
-        screenLockOverride = locked
+        screenLockUntil = locked ? now.addingTimeInterval(2) : nil
         if locked && isRunning && !isPaused {
             updateAwayPeriod(to: .locked, at: now)
         }
@@ -421,6 +421,7 @@ public final class CollectionSession {
             $0.matches(frontmostSampleContext) || $0.sameUnresolvedApp(as: frontmostSampleContext)
         } ?? (frontmostSampleContext == nil)
         if !same {
+            keyCadenceTracker.reset()
             if let oldPID = frontmostSampleContext?.app.processIdentifier,
                oldPID != context?.app.processIdentifier {
                 resetAXBackoff(pid: oldPID)
@@ -479,7 +480,7 @@ public final class CollectionSession {
     func observeAvailability(app: EventStreamApp?, now: Date, idleSeconds: TimeInterval? = nil) -> Bool {
         guard canSampleContent(), app?.secureInput != true else { return false }
         let reason: AwayPeriods.Reason?
-        let sessionLocked = (screenLockOverride == true) || readers.isScreenLocked()
+        let sessionLocked = (screenLockUntil.map { now < $0 } ?? false) || readers.isScreenLocked()
         if AwayPeriods.isLoginWindow(app) || sessionLocked {
             reason = .locked
         } else if let idleSeconds, idleSeconds.isFinite, idleSeconds >= AwayPeriods.idleThreshold {
@@ -613,7 +614,7 @@ public final class CollectionSession {
                 CollectorDiagnostics.warn("脱敏规则无效，已拒绝写入该事件。")
                 return false
             }
-            try writer.append(record)
+            try writer.appendRedacted(record)
             nextID += 1
             totalEventsWritten += 1
             if lastWriteError != nil {

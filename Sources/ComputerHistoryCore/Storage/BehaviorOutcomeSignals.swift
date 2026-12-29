@@ -36,8 +36,8 @@ public struct BehaviorOutcomeAnalyzer: Sendable {
     }
 
     private static let completedMarkers = [
-        "build complete!", "0 failures", " passed", "test suite", "release published:", "git commit",
-        "exit code 0", "ok ", "all tests passed",
+        "build complete!", "0 failures", "release published:",
+        "exit code 0", "all tests passed",
     ]
     private static let blockedMarkers = [
         " failed", "error:", "fatal error", "build failed", "command exited with code 1",
@@ -87,9 +87,14 @@ public struct BehaviorOutcomeAnalyzer: Sendable {
         }
         var lines: [String] = []
         for section in recordingSections {
+            var editing = false
             for raw in section.content.split(whereSeparator: \.isNewline) {
                 let line = String(raw).trimmingCharacters(in: .whitespaces)
-                if line.contains("编辑片段") || line.contains("草稿") { continue }
+                if raw.hasPrefix("- ") {
+                    editing = line.contains("编辑片段") || line.contains("草稿") || line.contains("控件变化")
+                        || line.contains("输入")
+                }
+                if editing || line.contains("编辑片段") || line.contains("草稿") { continue }
                 lines.append(line)
             }
         }

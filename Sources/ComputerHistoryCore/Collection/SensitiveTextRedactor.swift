@@ -135,6 +135,15 @@ public struct SensitiveTextRedactor: @unchecked Sendable {
         guard config.enabled else { return record }
         guard !hasInvalidCustomRule else { return nil }
         var copy = record
+        if var app = copy.app {
+            app.name = redactOptional(app.name)
+            copy.app = app
+        }
+        if var diagnostic = copy.diagnostic {
+            guard let message = redact(diagnostic.message) else { return nil }
+            diagnostic.message = message
+            copy.diagnostic = diagnostic
+        }
         if var window = copy.window {
             window.title = redactOptional(window.title)
             window.url = redactOptional(window.url)
@@ -343,6 +352,10 @@ public struct SensitiveTextRedactor: @unchecked Sendable {
         _ endpoint: EventStreamMouseInteractionDragEndpoint
     ) -> EventStreamMouseInteractionDragEndpoint {
         var copy = endpoint
+        if var app = copy.app {
+            app.name = redactOptional(app.name)
+            copy.app = app
+        }
         if var window = copy.window {
             window.title = redactOptional(window.title)
             window.url = redactOptional(window.url)

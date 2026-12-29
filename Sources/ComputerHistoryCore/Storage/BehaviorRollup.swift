@@ -263,7 +263,22 @@ public struct BehaviorRollup {
         Failure("\(filename) \(operation)：\(String(cString: strerror(errno)))")
     }
 
+    func lockArchive(writing: Bool) throws -> Int32 {
+        let url = root.appendingPathComponent(Self.filename + ".lock")
+        let fd = open(url.path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw Self.posix("打开锁失败") }
+        while flock(fd, writing ? LOCK_EX : LOCK_SH) != 0 {
+            if errno == EINTR { continue }
+            let error = Self.posix("加锁失败")
+            close(fd)
+            throw error
+        }
+        return fd
+    }
+
     private mutating func withArchive<T>(writing: Bool, _ body: (FileHandle, inout Index) throws -> T) throws -> T? {
+        let lock = try lockArchive(writing: writing)
+        defer { close(lock) }
         let flags = (writing ? O_RDWR | O_APPEND | O_CREAT : O_RDONLY) | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC
         let fd = open(root.appendingPathComponent(Self.filename).path, flags, mode_t(0o600))
         guard fd >= 0 else {
@@ -274,9 +289,7 @@ public struct BehaviorRollup {
             throw Self.posix("打开失败")
         }
         defer { close(fd) }
-        while flock(fd, writing ? LOCK_EX : LOCK_SH) != 0 {
-            if errno != EINTR { throw Self.posix("加锁失败") }
-        }
+
 
         var info = stat()
         guard fstat(fd, &info) == 0 else { throw Self.posix("读取属性失败") }

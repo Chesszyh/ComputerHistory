@@ -115,6 +115,18 @@ public struct CollectorControl: Codable, Sendable, Equatable {
         }
     }
 
+    public static func resumeIfExpired(root: URL, now: Date) throws -> Self {
+        var control = Self()
+        try withLock(root: root) {
+            control = load(root: root)
+            guard !control.recording, control.effectiveRecording(at: now) else { return }
+            control.recording = true
+            control.pauseResumeAt = nil
+            try control.write(root: root)
+        }
+        return control
+    }
+
     private static func withLock(root: URL, operation: () throws -> Void) throws {
         let directory = root.appendingPathComponent(".locks")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

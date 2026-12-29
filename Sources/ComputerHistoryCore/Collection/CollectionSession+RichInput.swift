@@ -143,7 +143,11 @@ extension CollectionSession {
 
     /// 仅记录按键时间点用于计算间隔分布，绝不接收键码或字符内容。
     public func recordKeystrokeTiming(at now: Date = Date()) {
-        guard canSampleContent(), !isAway else { return }
+        guard canSampleContent(), !isAway, let context = frontmostContext(),
+              !config.policy.shouldSuppress(app: context.app, window: context.window) else {
+            keyCadenceTracker.reset()
+            return
+        }
         keyCadenceTracker.record(at: now)
     }
 

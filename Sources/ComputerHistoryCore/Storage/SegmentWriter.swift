@@ -162,12 +162,13 @@ public final class SegmentWriter {
     }
 
     public func append(_ record: EventStreamRecord) throws {
+        guard let cleaned = redactor.redact(record) else { throw CocoaError(.fileWriteUnknown) }
+        try appendRedacted(cleaned)
+    }
+
+    func appendRedacted(_ record: EventStreamRecord) throws {
         guard let handle else { throw CocoaError(.fileWriteUnknown) }
         var data = try encoder.encode(record)
-        guard let cleaned = redactor.redactUTF8(data) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        data = cleaned.data
         data.append(0x0A)  // JSONL：每行一个对象
         try handle.write(contentsOf: data)
         if firstEventAt == nil { firstEventAt = record.timestamp }

@@ -177,8 +177,21 @@ extension StatusModel {
     private func updateCollectorPolicy(_ mutate: (inout ObservationPolicy) -> Void) {
         do {
             var config = try CollectorConfig.load(rootDirectory: root)
+            let prior = config.policy.blocklist
             mutate(&config.policy)
             try config.jsonData().write(to: CollectorConfig.fileURL(rootDirectory: root), options: .atomic)
+            for rule in config.policy.blocklist where !prior.contains(rule) {
+                if let app = rule.bundleID, !collectorDraft.blockedApplications.contains(app) {
+                    collectorDraft.blockedApplications.append(app)
+                }
+                if let domain = rule.urlDomain, !collectorDraft.blockedDomains.components(separatedBy: "\n").contains(domain) {
+                    collectorDraft.blockedDomains = [collectorDraft.blockedDomains, domain]
+                        .filter { !$0.isEmpty }.joined(separator: "\n")
+                }
+            }
+            let saved = CollectorSettingsDraft(config)
+            savedCollectorDraft.blockedApplications = saved.blockedApplications
+            savedCollectorDraft.blockedDomains = saved.blockedDomains
         } catch {
             NSLog("更新采集屏蔽规则失败：\(error)")
         }
