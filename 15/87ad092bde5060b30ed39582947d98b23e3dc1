@@ -1,0 +1,50 @@
+Sources/ComputerHistoryCore/Storage/BehaviorRollup.swift
+  s_2157df169ac7ec::t_73e28d4ea4c9d0 266-278,280-281,292
+Sources/ComputerHistoryCore/Collection/SensitiveTextRedactor.swift
+  s_2157df169ac7ec::t_f940b91c435bd5 138-146,355-358
+Sources/ComputerHistoryCore/Storage/BehaviorOutcomeSignals.swift
+  s_2157df169ac7ec::t_dbeebff8467863 39-40,90,93,96-97
+  s_2157df169ac7ec::t_f940b91c435bd5 94-95
+Sources/ComputerHistoryCore/Collection/CollectorControl.swift
+  s_2157df169ac7ec::t_73e28d4ea4c9d0 118-129
+Sources/computer-history/CollectCommand.swift
+  s_2157df169ac7ec::t_73e28d4ea4c9d0 161-162
+AGENTS.md
+  s_2157df169ac7ec::t_69ee756067be14 17
+Sources/ComputerHistoryCore/Collection/CollectionSession.swift
+  s_2157df169ac7ec::t_73e28d4ea4c9d0 617
+  s_2157df169ac7ec::t_dbeebff8467863 168,289,424,483
+Sources/ComputerHistoryCore/Storage/SegmentWriter.swift
+  s_2157df169ac7ec::t_73e28d4ea4c9d0 165-169
+Sources/ComputerHistoryCore/Collection/CollectionSession+RichInput.swift
+  s_2157df169ac7ec::t_dbeebff8467863 146-150
+Sources/ComputerHistoryCore/Storage/BehaviorRollup+Retention.swift
+  s_2157df169ac7ec::t_8e46d7b8264c4f 12
+  s_2157df169ac7ec::t_f940b91c435bd5 16-21,71
+  s_2157df169ac7ec::t_73e28d4ea4c9d0 24-25
+Sources/computer-history-menubar/StatusModel+Timeline.swift
+  s_2157df169ac7ec::t_ed21a86b0b1bf5 180,183-194
+scripts/test-menubar-settings.swift
+  s_2157df169ac7ec::t_734583d4ddb74a 42-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1587ad092bde5060b30ed39582947d98b23e3dc1",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_2157df169ac7ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c2ca-8078-7273-9b05-d17fc82defd2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
