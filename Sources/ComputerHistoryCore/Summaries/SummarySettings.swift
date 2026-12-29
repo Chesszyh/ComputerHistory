@@ -14,6 +14,8 @@ public struct SummarySettings: Codable, Sendable, Equatable {
     public enum OutboundPrivacyLevel: String, Codable, CaseIterable, Sendable {
         case localOnly = "local_only"
         case metadataOnly = "metadata_only"
+
+        public var permitsBody: Bool { self == .redactedFull || self == .unredactedFull }
         case redactedFull = "redacted_full"
         case unredactedFull = "unredacted_full"
 
@@ -31,7 +33,7 @@ public struct SummarySettings: Codable, Sendable, Equatable {
             case .localOnly:
                 return "完全禁止调用外部模型与沙箱 Agent，仅在本地保留采集记录与事实摘要。"
             case .metadataOnly:
-                return "剔除界面正文与输入内容，仅发送应用、时段与脱敏窗口标题。"
+                return "仅十分钟摘要可发送应用、时段、脱敏标题、域名与交互计数。其他任务不外发正文。"
             case .redactedFull:
                 return "默认档位：发送前强制执行密钥、令牌与卡号等敏感信息脱敏。"
             case .unredactedFull:

@@ -19,6 +19,7 @@ public struct ModelRequest: Codable, Sendable, Equatable, Identifiable {
     public var usage: DeepSeekClient.Usage?
     public var pricing: ModelPricing?
     public var estimatedCost: Double?
+    public var budgetEstimate: Double? = nil
     public var costSource: String? = nil
     public var costCurrency: String? = nil
     public var comparisonOf: String? = nil
@@ -30,11 +31,16 @@ public struct ModelRequest: Codable, Sendable, Equatable, Identifiable {
     public var redactedCount: Int? = nil
 
     public func save(root: URL) throws {
+        try save(root: root, beforeWrite: {})
+    }
+
+    func save(root: URL, beforeWrite: () throws -> Void) throws {
         let dir = Self.ledgerDirectory(root: root)
         let encoder = EventStreamJSON.makeEncoder(preservingSubseconds: true)
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(self)
         try Self.withLedgerLock(root: root) {
+            try beforeWrite()
             try FileManager.default.createDirectory(
                 at: dir,
                 withIntermediateDirectories: true,

@@ -30,7 +30,7 @@ public struct SandboxedAgentSummarizer: Sendable {
             case .disabledByNoModel:
                 return "已指定 --no-model，禁止启动 Agent 深度总结。"
             case .disabledByLocalOnly:
-                return "外发隐私档位为纯本地（local_only），禁止启动 Agent 深度总结。"
+                return "当前外发隐私档位禁止启动需要正文的 Agent 深度总结。"
             case .sleepDeferred:
                 return "系统处于睡眠或合盖状态，已延后 Agent 总结。"
             case .executableNotFound(let name):
@@ -154,12 +154,12 @@ public struct SandboxedAgentSummarizer: Sendable {
         guard !noModel else { throw SummarizerError.disabledByNoModel }
         guard canGenerate() else { throw SummarizerError.sleepDeferred }
 
-        let privacyLevel = (try? SummarySettings.load(root: recordingRoot).outboundPrivacyLevel) ?? .redactedFull
-        guard privacyLevel != .localOnly else {
+        let privacyLevel = try SummarySettings.load(root: recordingRoot).outboundPrivacyLevel
+        guard privacyLevel.permitsBody else {
             throw SummarizerError.disabledByLocalOnly
         }
         let executable = try resolveExecutable()
-        let rawRedaction = (try? CollectorConfig.load(rootDirectory: recordingRoot).redaction) ?? .init()
+        let rawRedaction = try CollectorConfig.load(rootDirectory: recordingRoot).redaction
         let redactor = SensitiveTextRedactor(config: .init(
             enabled: true,
             customRules: rawRedaction.customRules,
@@ -414,6 +414,14 @@ public struct SandboxedAgentSummarizer: Sendable {
             throw SummarizerError.launchFailed(error.localizedDescription)
         }
 
+        var outData = Data()
+        var errData = Data()
+        let stdout = stdoutPipe.fileHandleForReading.fileDescriptor
+        let stderrFD = stderrPipe.fileHandleForReading.fileDescriptor
+        guard fcntl(stdout, F_SETFL, O_NONBLOCK) == 0, fcntl(stderrFD, F_SETFL, O_NONBLOCK) == 0 else {
+            terminate(process)
+            throw SummarizerError.launchFailed("无法设置非阻塞管道")
+        }
         let deadline = ProcessInfo.processInfo.systemUptime + timeoutSeconds
         while process.isRunning {
             if !canGenerate() {
@@ -424,11 +432,13 @@ public struct SandboxedAgentSummarizer: Sendable {
                 terminate(process)
                 throw SummarizerError.timedOut(seconds: timeoutSeconds)
             }
-            Thread.sleep(forTimeInterval: 0.05)
+            let received = drain(stdout, into: &outData, limit: Int.max)
+            let errors = drain(stderrFD, into: &errData, limit: 4096)
+            if !received && !errors { Thread.sleep(forTimeInterval: 0.01) }
         }
 
-        let outData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-        let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+        while drain(stdout, into: &outData, limit: Int.max) {}
+        while drain(stderrFD, into: &errData, limit: 4096) {}
         let output = String(data: outData, encoding: .utf8) ?? ""
         let stderr = String(data: errData, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -436,6 +446,14 @@ public struct SandboxedAgentSummarizer: Sendable {
             throw SummarizerError.nonZeroExit(code: process.terminationStatus, detail: String(stderr.prefix(400)))
         }
         return output
+    }
+
+    private func drain(_ fd: Int32, into data: inout Data, limit: Int) -> Bool {
+        var bytes = [UInt8](repeating: 0, count: 65536)
+        let count = read(fd, &bytes, bytes.count)
+        guard count > 0 else { return false }
+        data.append(contentsOf: bytes.prefix(min(count, limit - data.count)))
+        return true
     }
 
     private func terminate(_ process: Process) {

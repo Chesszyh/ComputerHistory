@@ -99,7 +99,7 @@ enum SummaryCommands {
     private static func executeReport(cli: CLIArguments, root: URL, kind: ReportKind) throws {
         let privacyLevel = try SummarySettings.load(root: root).outboundPrivacyLevel
         let client: DeepSeekClient?
-        if cli.has("--no-model") || privacyLevel == .localOnly {
+        if cli.has("--no-model") || !privacyLevel.permitsBody {
             client = nil
         } else {
             client = try DeepSeekClient.fromEnvironment(rootDirectory: root)
@@ -377,7 +377,7 @@ enum SummaryCommands {
         let doExtract = cli.has("--extract") || !cli.has("--sleep")
         let doSleep = cli.has("--sleep") || !cli.has("--extract")
         let dryRun = cli.has("--dry-run")
-        let client = cli.has("--no-model") ? nil : resolveOptionalModelClient(cli: cli, root: root)
+        let client = dryRun || cli.has("--no-model") ? nil : resolveOptionalModelClient(cli: cli, root: root)
         let day = cli.value(of: "--day")
         let limit = cli.value(of: "--limit").flatMap(Int.init) ?? 6
 

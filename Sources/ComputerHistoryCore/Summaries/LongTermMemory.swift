@@ -151,7 +151,7 @@ public enum LongTermMemoryStore {
     /// 进程启动时修复上次异常中断遗留的 `running` 睡眠记录。
     @discardableResult
     public static func healInterruptedRuns(root: URL, now: Date = Date()) throws -> Int {
-        var runs = loadRuns(root: root)
+        var runs = try read(root, runsFileName, empty: [MemorySleepRun]())
         var healed = 0
         for index in runs.indices where runs[index].status == .running {
             runs[index].status = .interrupted
@@ -166,7 +166,7 @@ public enum LongTermMemoryStore {
     }
 
     public static func deleteItem(id: String, root: URL) throws -> Bool {
-        var items = loadItems(root: root)
+        var items = try read(root, itemsFileName, empty: [LongTermMemoryItem]())
         let before = items.count
         items.removeAll { $0.id == id }
         guard items.count != before else { return false }
@@ -179,6 +179,18 @@ public enum LongTermMemoryStore {
         try saveItems([], root: root)
         try saveArchive([], root: root)
         return items.count
+    }
+
+    static func read<T: Decodable>(_ root: URL, _ name: String, empty: T) throws -> T {
+        let url = root.appendingPathComponent(name)
+        do {
+            let data = try Data(contentsOf: url)
+            return try EventStreamJSON.makeDecoder(acceptingLegacyNumericDates: true).decode(T.self, from: data)
+        } catch CocoaError.fileReadNoSuchFile {
+            return empty
+        } catch {
+            throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: url.path, NSUnderlyingErrorKey: error])
+        }
     }
 
     private static func load<T: Decodable>(_ url: URL, defaultValue: T) -> T {

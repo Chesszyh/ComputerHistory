@@ -15,6 +15,8 @@ enum ModelBudgetIndex {
         public var monthlyTokens: Int = 0
         public var dailyRequests: Int = 0
         public var monthlyRequests: Int = 0
+        var dailyIncomparable = false
+        var monthlyIncomparable = false
         public var dailyUnknownCostCount: Int = 0
         public var consecutiveUnknownCostCount: Int = 0
 
@@ -50,6 +52,7 @@ enum ModelBudgetIndex {
         let startedAt: Date
         let pricing: Pricing?
         let estimatedCost: Double?
+        let budgetEstimate: Double?
         let costCurrency: String?
         let usage: Usage?
         let status: String?
@@ -77,88 +80,99 @@ enum ModelBudgetIndex {
         calendar: Calendar = .current
     ) throws -> Snapshot {
         try ModelRequest.withLedgerLock(root: root) {
-            let dir = ModelRequest.ledgerDirectory(root: root)
-            let files: [(name: String, url: URL)]
-            do {
-                files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
-                    .filter { $0.pathExtension == "json" }
-                    .map { (name: $0.lastPathComponent, url: $0) }
-                    .sorted { $0.name < $1.name }
-            } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-                return Snapshot()
-            } catch {
-                throw ModelSettings.SettingsError.invalid("无法核对总结预算，请检查请求台账目录 requests/。")
-            }
-
-            let indexURL = fileURL(root: root)
-            let cached = load(at: indexURL)
-            let decoder = EventStreamJSON.makeDecoder(acceptingLegacyNumericDates: true)
-            var entries = cached ?? [:]
-            var changed = cached?.count != files.count
-            var result = Snapshot()
-            let day = calendar.dateInterval(of: .day, for: started)
-            let month = calendar.dateInterval(of: .month, for: started)
-            var completedForStreak: [Charge] = []
-
-            for (name, file) in files {
-                guard let fingerprint = Fingerprint(file) else { throw ledgerError(file) }
-                let entry: Entry
-                if let existing = entries[name], existing.fingerprint == fingerprint {
-                    entry = existing
-                } else {
-                    do {
-                        let charge = try autoreleasepool {
-                            try decoder.decode(Charge.self, from: Data(contentsOf: file))
-                        }
-                        guard Fingerprint(file) == fingerprint else { throw ledgerError(file) }
-                        entry = Entry(fingerprint: fingerprint, charge: charge)
-                        entries[name] = entry
-                        changed = true
-                    } catch { throw ledgerError(file) }
-                }
-                let charge = entry.charge
-                let date = charge.startedAt
-                let effectiveCurrency = charge.costCurrency ?? charge.pricing?.currency
-                let tokens = charge.usage?.totalTokens ?? 0
-                let inDay = day.map { date >= $0.start && date < $0.end } ?? false
-                let inMonth = month.map { date >= $0.start && date < $0.end } ?? false
-
-                if inDay {
-                    result.dailyRequests += 1
-                    result.dailyTokens += tokens
-                    if charge.estimatedCost == nil && charge.status != "running" {
-                        result.dailyUnknownCostCount += 1
-                    }
-                }
-                if inMonth {
-                    result.monthlyRequests += 1
-                    result.monthlyTokens += tokens
-                }
-                if let currency, effectiveCurrency == currency, let amount = charge.estimatedCost {
-                    if inDay { result.dailyCost += amount }
-                    if inMonth { result.monthlyCost += amount }
-                }
-                if charge.status != "running" {
-                    completedForStreak.append(charge)
-                }
-            }
-            for charge in completedForStreak.sorted(by: { $0.startedAt > $1.startedAt }) {
-                if charge.estimatedCost == nil {
-                    result.consecutiveUnknownCostCount += 1
-                } else {
-                    break
-                }
-            }
-            if changed {
-                if entries.count > files.count {
-                    let names = Set(files.map(\.name))
-                    entries = entries.filter { names.contains($0.key) }
-                }
-                // 即使缓存文件落盘失败，已校验的统计快照仍可安全返回。
-                try? save(entries, at: indexURL)
-            }
-            return result
+            try snapshotLocked(root: root, currency: currency, at: started, calendar: calendar)
         }
+    }
+
+    static func snapshotLocked(root: URL, currency: String?, at started: Date,
+                               calendar: Calendar = .current) throws -> Snapshot {
+        let dir = ModelRequest.ledgerDirectory(root: root)
+        let files: [(name: String, url: URL)]
+        do {
+            files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+                .filter { $0.pathExtension == "json" }
+                .map { (name: $0.lastPathComponent, url: $0) }
+                .sorted { $0.name < $1.name }
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return Snapshot()
+        } catch {
+            throw ModelSettings.SettingsError.invalid("无法核对总结预算，请检查请求台账目录 requests/。")
+        }
+
+        let indexURL = fileURL(root: root)
+        let cached = load(at: indexURL)
+        let decoder = EventStreamJSON.makeDecoder(acceptingLegacyNumericDates: true)
+        var entries = cached ?? [:]
+        var changed = cached?.count != files.count
+        var result = Snapshot()
+        let day = calendar.dateInterval(of: .day, for: started)
+        let month = calendar.dateInterval(of: .month, for: started)
+        var completedForStreak: [(date: Date, unknown: Bool)] = []
+
+        for (name, file) in files {
+            guard let fingerprint = Fingerprint(file) else { throw ledgerError(file) }
+            let entry: Entry
+            if let existing = entries[name], existing.fingerprint == fingerprint {
+                entry = existing
+            } else {
+                do {
+                    let charge = try autoreleasepool {
+                        try decoder.decode(Charge.self, from: Data(contentsOf: file))
+                    }
+                    guard Fingerprint(file) == fingerprint else { throw ledgerError(file) }
+                    entry = Entry(fingerprint: fingerprint, charge: charge)
+                    entries[name] = entry
+                    changed = true
+                } catch { throw ledgerError(file) }
+            }
+            let charge = entry.charge
+            let date = charge.startedAt
+            let effectiveCurrency = charge.costCurrency ?? charge.pricing?.currency
+            let amount = currency == nil || effectiveCurrency == currency
+                ? charge.estimatedCost : (charge.pricing?.currency == currency ? charge.budgetEstimate : nil)
+            let tokens = charge.usage?.totalTokens ?? 0
+            let inDay = day.map { date >= $0.start && date < $0.end } ?? false
+            let inMonth = month.map { date >= $0.start && date < $0.end } ?? false
+
+            if amount == nil, charge.estimatedCost != nil, currency != nil {
+                if inDay { result.dailyIncomparable = true }
+                if inMonth { result.monthlyIncomparable = true }
+            }
+            if inDay {
+                result.dailyRequests += 1
+                result.dailyTokens += tokens
+                if amount == nil && charge.status != "running" {
+                    result.dailyUnknownCostCount += 1
+                }
+            }
+            if inMonth {
+                result.monthlyRequests += 1
+                result.monthlyTokens += tokens
+            }
+            if currency != nil, let amount {
+                if inDay { result.dailyCost += amount }
+                if inMonth { result.monthlyCost += amount }
+            }
+            if charge.status != "running" {
+                completedForStreak.append((date, amount == nil))
+            }
+        }
+        for charge in completedForStreak.sorted(by: { $0.date > $1.date }) {
+            if charge.unknown {
+                result.consecutiveUnknownCostCount += 1
+            } else {
+                break
+            }
+        }
+        if changed {
+            if entries.count > files.count {
+                let names = Set(files.map(\.name))
+                entries = entries.filter { names.contains($0.key) }
+            }
+            // 即使缓存文件落盘失败，已校验的统计快照仍可安全返回。
+            try? save(entries, at: indexURL)
+        }
+        return result
     }
 
     private static func load(at url: URL) -> [String: Entry]? {

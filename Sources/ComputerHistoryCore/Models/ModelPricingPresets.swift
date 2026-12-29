@@ -143,8 +143,8 @@ struct SpendingLimit: Sendable {
         self.throttleMode = throttleMode
     }
 
-    func check(root: URL, at started: Date, task: String, fallbackOf: String?, hasFallback: Bool) throws {
-        let snapshot = try ModelBudgetIndex.snapshot(root: root, currency: currency, at: started)
+    func checkLocked(root: URL, at started: Date, task: String, fallbackOf: String?, hasFallback: Bool) throws {
+        let snapshot = try ModelBudgetIndex.snapshotLocked(root: root, currency: currency, at: started)
         let dayKey = DateFormatting.day(started)
         try checkMoney(
             root: root, dayKey: dayKey, snapshot: snapshot, task: task, fallbackOf: fallbackOf, hasFallback: hasFallback
@@ -163,6 +163,10 @@ struct SpendingLimit: Sendable {
         hasFallback: Bool
     ) throws {
         guard let currency else { return }
+        if (daily != nil && snapshot.dailyIncomparable) || (monthly != nil && snapshot.monthlyIncomparable) {
+            try handleExceeded("存在无法折算为\(currency)的异币种费用，预算余量未知",
+                task: task, fallbackOf: fallbackOf, hasFallback: hasFallback)
+        }
         if let daily {
             if snapshot.dailyCost >= daily {
                 try handleExceeded("已达到今日总结预算（\(currency) \(daily)）", task: task, fallbackOf: fallbackOf, hasFallback: hasFallback)

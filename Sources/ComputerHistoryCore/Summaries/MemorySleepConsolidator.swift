@@ -102,9 +102,9 @@ public enum MemorySleepConsolidator {
         now: Date = Date()
     ) throws -> ExtractResult {
         _ = try LongTermMemoryStore.healInterruptedRuns(root: root, now: now)
-        let processed = LongTermMemoryStore.loadProcessedSources(root: root)
+        let processed = Set(try LongTermMemoryStore.read(root, LongTermMemoryStore.extractStateFileName, empty: [String]()))
         var updatedProcessed = processed
-        var items = LongTermMemoryStore.loadItems(root: root)
+        var items = try LongTermMemoryStore.read(root, LongTermMemoryStore.itemsFileName, empty: [LongTermMemoryItem]())
         let allEntries = MemoryIndex.load(from: root.appendingPathComponent("memories")).entries
             .filter { $0.granularity == "10min" && $0.generationStatus == "model" }
             .filter { !processed.contains($0.id) }
@@ -193,9 +193,9 @@ public enum MemorySleepConsolidator {
         dryRun: Bool = false,
         now: Date = Date()
     ) throws -> SleepReport {
-        _ = try LongTermMemoryStore.healInterruptedRuns(root: root, now: now)
+        if !dryRun { _ = try LongTermMemoryStore.healInterruptedRuns(root: root, now: now) }
         let runID = UUID().uuidString
-        var runs = LongTermMemoryStore.loadRuns(root: root)
+        var runs = try LongTermMemoryStore.read(root, LongTermMemoryStore.runsFileName, empty: [MemorySleepRun]())
         if !dryRun {
             runs.append(MemorySleepRun(
                 id: runID,
@@ -209,10 +209,10 @@ public enum MemorySleepConsolidator {
             try LongTermMemoryStore.saveRuns(runs, root: root)
         }
 
-        let original = LongTermMemoryStore.loadItems(root: root)
+        let original = try LongTermMemoryStore.read(root, LongTermMemoryStore.itemsFileName, empty: [LongTermMemoryItem]())
         var surviving = original
         var archived: [ProposedArchive] = []
-        var archiveItems = LongTermMemoryStore.loadArchive(root: root)
+        var archiveItems = try LongTermMemoryStore.read(root, LongTermMemoryStore.archiveFileName, empty: [LongTermMemoryItem]())
 
         // Layer 1：临时记忆过期 + 时间锚点兼容的完全重复合并
         applyLayer1(surviving: &surviving, archived: &archived, archiveItems: &archiveItems, settings: settings, now: now)
@@ -222,7 +222,7 @@ public enum MemorySleepConsolidator {
 
         // Layer 3：可选模型对模糊相似度区间批量裁决
         var llmClusters = 0
-        if let client {
+        if !dryRun, let client {
             llmClusters = applyLayer3(
                 root: root,
                 client: client,

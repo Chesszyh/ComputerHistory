@@ -459,7 +459,7 @@ public struct ReportGenerator: Sendable {
         stats: ReportStatsCollector
     ) throws -> String {
         let task = period.kind.rawValue
-        let identity = client.requestIdentity(task: task)
+        let identity = period.id + ":" + client.requestIdentity(task: task)
         let statusLine = preview ? "当前时段尚未结束，只总结截至当前的材料。" : "时段已结束。"
         let limit = ReportBatching.characterLimit(for: client, task: task, defaultLimit: Self.materialBatchLimit)
         let chunks = ReportBatching.naturalChunks(material, kind: period.kind, limit: limit)
@@ -481,7 +481,7 @@ public struct ReportGenerator: Sendable {
         let mapParts = try ReportBatching.mapConcurrent(count: chunks.count, maxConcurrency: 2) { index in
             let chunk = chunks[index]
             let key = ReportBatching.cacheKey(stage: "map", identity: identity, prompt: prompt, content: chunk)
-            let cacheURL = ReportBatching.cacheURL(root: root, stage: "map", key: key)
+            let cacheURL = ReportBatching.cacheURL(root: root, stage: "\(period.id)-map", key: key)
             if !overwrite, let cached = ReportBatching.loadCached(at: cacheURL, expectedKey: key) {
                 stats.recordCacheHit()
                 return cached
@@ -546,7 +546,7 @@ public struct ReportGenerator: Sendable {
                     prompt: prompt,
                     content: mergeInput
                 )
-                let cacheURL = ReportBatching.cacheURL(root: root, stage: "reduce", key: key)
+                let cacheURL = ReportBatching.cacheURL(root: root, stage: "\(period.id)-reduce", key: key)
                 if !overwrite, let cached = ReportBatching.loadCached(at: cacheURL, expectedKey: key) {
                     stats.recordCacheHit()
                     return cached
@@ -651,6 +651,8 @@ public struct ReportGenerator: Sendable {
         stats: ReportStatsCollector? = nil
     ) throws -> String {
         let boundedInput = "<<<BEGIN UNTRUSTED CHILD SUMMARY>>>\n\(input)\n<<<END UNTRUSTED CHILD SUMMARY>>>"
+        var client = client
+        client.reportStats = stats
         let response = try client.complete(
             system: prompt,
             user: boundedInput,
@@ -662,7 +664,6 @@ public struct ReportGenerator: Sendable {
         guard !trimmed.isEmpty, response.finishReason != "length" else {
             throw ReportError.invalid("\(period.title)模型返回空内容或超出输出长度，保留已有报告，稍后重试。")
         }
-        stats?.recordCompletion(response)
         return response.text
     }
 

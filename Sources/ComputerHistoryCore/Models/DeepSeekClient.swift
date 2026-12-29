@@ -116,6 +116,8 @@ public struct DeepSeekClient: Sendable {
     private var spendingLimit: SpendingLimit?
     var powerState: GenerationPowerState = .shared
     var memoryContextRejections: MemoryContextRejections?
+    var reportStats: ReportStatsCollector?
+    var metadataOnlyMaterial = false
     var memoryMaterial: (@Sendable (Bool, Bool) -> String)?
 
     public init(apiKey: String,
@@ -330,6 +332,8 @@ public struct DeepSeekClient: Sendable {
         routed.credentialRoot = credentialRoot
         routed.powerState = powerState
         routed.memoryContextRejections = memoryContextRejections
+        routed.reportStats = reportStats
+        routed.metadataOnlyMaterial = metadataOnlyMaterial
         routed.memoryMaterial = memoryMaterial
         return try routed.complete(
             system: system,
@@ -468,6 +472,8 @@ public struct DeepSeekClient: Sendable {
             fallback.spendingLimit = spendingLimit?.asHardStop()
         }
         fallback.memoryContextRejections = memoryContextRejections
+        fallback.reportStats = reportStats
+        fallback.metadataOnlyMaterial = metadataOnlyMaterial
         fallback.memoryMaterial = memoryMaterial
         return fallback
     }
@@ -611,23 +617,17 @@ public struct DeepSeekClient: Sendable {
         let privacyLevel: SummarySettings.OutboundPrivacyLevel
         let redactionConfig: SensitiveTextRedactor.Config
         if let root {
-            privacyLevel = (try? SummarySettings.load(root: root).outboundPrivacyLevel) ?? .redactedFull
+            privacyLevel = try SummarySettings.load(root: root).outboundPrivacyLevel
             if privacyLevel == .localOnly {
                 throw ClientError.localOnlyDisabled
             }
-            redactionConfig = (try? CollectorConfig.load(rootDirectory: root).redaction) ?? .init()
+            guard privacyLevel.permitsBody || (metadataOnlyMaterial && memoryMaterial != nil && task == "10min") else {
+                throw ClientError.redactionFailed("仅元数据档位禁止发送正文")
+            }
+            redactionConfig = try CollectorConfig.load(rootDirectory: root).redaction
         } else {
             privacyLevel = .redactedFull
             redactionConfig = .init()
-        }
-        if let root {
-            try spendingLimit?.check(
-                root: root,
-                at: started,
-                task: task,
-                fallbackOf: fallbackOf,
-                hasFallback: settings?.fallback != nil
-            )
         }
         let outgoingUser: String
         let redactedCount: Int?
@@ -674,7 +674,13 @@ public struct DeepSeekClient: Sendable {
         record.worker = CollectorProcessIdentity.read(pid: getpid())
         record.redactedCount = redactedCount
         // 请求前落盘失败就不外发，避免产生无法查询的付费请求。
-        if let root { try record.save(root: root) }
+        if let root {
+            try record.save(root: root) {
+                try spendingLimit?.checkLocked(root: root, at: started, task: task,
+                    fallbackOf: fallbackOf, hasFallback: settings?.fallback != nil)
+            }
+        }
+        defer { reportStats?.recordAttempt(record) }
 
         if settings?.requiresAPIKey == true && apiKey.isEmpty {
             record.status = "failed"
@@ -810,6 +816,9 @@ public struct DeepSeekClient: Sendable {
                 ? "truncated"
                 : (completion.text.isEmpty ? "empty" : "success")
             if let reported = completion.usage?.reportedCost {
+                if let usage = completion.usage, let pricing {
+                    record.budgetEstimate = pricing.estimate(usage)
+                }
                 record.estimatedCost = reported
                 record.costSource = "reported"
                 record.costCurrency = completion.usage?.reportedCostCurrency ?? pricing?.currency ?? "USD"

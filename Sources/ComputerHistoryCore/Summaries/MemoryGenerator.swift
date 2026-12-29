@@ -157,6 +157,7 @@ public struct MemoryGenerator: Sendable {
             try rejections.importLegacyRejections(root: rootDirectory, segmentID: segmentID,
                 failedMemory: Self.hasUsableMemory(existing) ? nil : existing)
             client.memoryContextRejections = rejections
+            client.metadataOnlyMaterial = privacyLevel == .metadataOnly
             client.memoryMaterial = { fullInput, useReferences in
                 if privacyLevel == .metadataOnly {
                     return Self.metadataOnlyUserPrompt(digest: digest, events: events, inputDegraded: isInputDegraded)
@@ -227,7 +228,12 @@ public struct MemoryGenerator: Sendable {
                                 since: Date? = nil, recentFirst: Bool = false) -> [Outcome] {
         var outcomes: [Outcome] = []
         // 前驱只从已经遍历的段选择，避免重写或补洞时引用自身和未来记录。
-        let ordered = orderedSegments()
+        let days = recentFirst && !overwrite
+            ? (try? CollectorConfig.load(rootDirectory: rootDirectory).retention.memoriesMaxAgeDays) ?? 0 : 0
+        let cutoff = Date().addingTimeInterval(-Double(days) * 86_400)
+        let ordered = orderedSegments().filter {
+            days == 0 || (SegmentClock.date(fromSegmentID: $0.segmentID) ?? $0.firstEventAt) >= cutoff
+        }
         var previous: String?
         let selected: Set<String>?
         if recentFirst, let limit {

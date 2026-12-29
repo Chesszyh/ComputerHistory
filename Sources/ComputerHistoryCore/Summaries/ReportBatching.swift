@@ -69,18 +69,26 @@ final class ReportStatsCollector: @unchecked Sendable {
         lock.unlock()
     }
 
-    func recordCompletion(_ completion: DeepSeekClient.Completion) {
+    private var mixedCurrencies = false
+
+    func recordAttempt(_ record: ModelRequest) {
         lock.lock()
         stats.requestCount += 1
-        if let usage = completion.usage {
+        if let usage = record.usage {
             stats.promptTokens += usage.promptTokens
             stats.cachedPromptTokens += usage.cachedPromptTokens ?? 0
             stats.completionTokens += usage.completionTokens
             stats.reasoningTokens += usage.reasoningTokens
             stats.totalTokens += usage.totalTokens
-            if let cost = usage.reportedCost {
-                stats.estimatedCost = (stats.estimatedCost ?? 0) + cost
-                stats.currency = stats.currency ?? usage.reportedCostCurrency
+            if let cost = record.estimatedCost, !mixedCurrencies {
+                if let currency = stats.currency, currency != record.costCurrency {
+                    mixedCurrencies = true
+                    stats.estimatedCost = nil
+                    stats.currency = nil
+                } else {
+                    stats.estimatedCost = (stats.estimatedCost ?? 0) + cost
+                    stats.currency = record.costCurrency
+                }
             }
         }
         lock.unlock()
@@ -171,6 +179,13 @@ enum ReportBatching {
         return SHA256.hash(data: Data(material.utf8))
             .map { String(format: "%02x", $0) }
             .joined()
+    }
+
+    // 一个缓存只属于一个报告期间，清理时无需读取正文。
+    static func cachePeriodID(_ url: URL) -> String? {
+        let parts = url.deletingPathExtension().lastPathComponent.split(separator: "-")
+        guard parts.count == 6, ReportKind(rawValue: String(parts[0])) != nil else { return nil }
+        return parts.prefix(4).joined(separator: "-")
     }
 
     static func cacheURL(root: URL, stage: String, key: String) -> URL {
