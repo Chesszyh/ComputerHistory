@@ -216,7 +216,8 @@ public enum ActivityExport {
         return file
     }
 
-    public static func refresh(root: URL, timeZone: TimeZone = .current) throws {
+    public static func refresh(root: URL, timeZone: TimeZone = .current, now: Date = Date()) throws {
+        let retention = try CollectorConfig.load(rootDirectory: root).retention
         let all = MemoryIndex.load(from: root.appendingPathComponent("memories"))
             .entries
             .filter { $0.granularity == "10min" }
@@ -225,6 +226,7 @@ public enum ActivityExport {
         let days = Dictionary(grouping: all) { calendar.startOfDay(for: $0.startedAt) }
         for day in days.keys.sorted() {
             let period = ReportPeriod(kind: .daily, date: day, timeZone: timeZone)
+            guard retention.keeps(period, now: now) else { continue }
             let entries = days[day, default: []].sorted { $0.startedAt < $1.startedAt }
             let target = root.appendingPathComponent("exports/activities/\(period.key).md")
             try write(material(entries: entries, period: period), to: target)
@@ -238,6 +240,9 @@ public enum ActivityExport {
                 includingPropertiesForKeys: nil
             )
             for file in files where file.pathExtension == "json" {
+                let key = file.deletingPathExtension().lastPathComponent
+                if let date = try? ReportPeriod.parseDay(key, timeZone: timeZone),
+                   !retention.keeps(ReportPeriod(kind: kind, date: date, timeZone: timeZone), now: now) { continue }
                 let report = try decoder.decode(ActivityReport.self, from: Data(contentsOf: file))
                 // 尚未结束的自然日/周仅在本地作为预览查看，不归入正式导出归档。
                 if !report.preview {
@@ -277,7 +282,7 @@ public struct ReportGenerator: Sendable {
             overwrite: overwrite,
             fillDailyDependencies: fillDailyDependencies,
             waitForLock: waitForLock,
-            sealedSegments: [:]
+            sealedSegments: [:], retention: nil
         )
     }
 
@@ -287,7 +292,8 @@ public struct ReportGenerator: Sendable {
         overwrite: Bool = false,
         fillDailyDependencies: Bool,
         waitForLock: TimeInterval = 0,
-        sealedSegments: [String: MemoryGenerator.SegmentOrder]
+        sealedSegments: [String: MemoryGenerator.SegmentOrder],
+        retention: CollectorConfig.Retention?
     ) throws -> ActivityReport {
         let lock = try acquireReportLock(for: period, waitForLock: waitForLock)
         defer { lock.release() }
@@ -297,7 +303,8 @@ public struct ReportGenerator: Sendable {
             try ensureNoOpenSegments(in: period)
         }
 
-        let contextLimited = try fillMemoryDependencies(period: period, sealedSegments: sealedSegments)
+        let contextLimited = try fillMemoryDependencies(period: period, sealedSegments: sealedSegments,
+            retention: retention, now: now)
         let entries = ActivityExport.entries(root: root, period: period)
             .filter { !contextLimited.contains($0.sourceSegmentID) }
         guard !entries.contains(where: \.generationFailed) else {
@@ -319,7 +326,7 @@ public struct ReportGenerator: Sendable {
                 fallbackMaterial: material,
                 preview: preview,
                 fillDailyDependencies: fillDailyDependencies,
-                now: now
+                retention: retention, now: now
             )
         }
 
@@ -421,7 +428,7 @@ public struct ReportGenerator: Sendable {
         fallbackMaterial: String,
         preview: Bool,
         fillDailyDependencies: Bool,
-        now: Date
+        retention: CollectorConfig.Retention?, now: Date
     ) throws -> String {
         let timeZone = period.calendar.timeZone
         let days = Set(entries.map { $0.dayLabel(timeZone: timeZone) }).sorted()
@@ -431,6 +438,10 @@ public struct ReportGenerator: Sendable {
             let dailyPeriod = ReportPeriod(kind: .daily, date: dayDate, timeZone: timeZone)
             let dayEntries = entries.filter { dailyPeriod.contains($0.startedAt) }
             let expectedMaterial = try ActivityExport.material(entries: dayEntries, period: dailyPeriod)
+            if let retention, !retention.keeps(dailyPeriod, now: now) {
+                dailyMarkdowns.append(expectedMaterial)
+                continue
+            }
             if let existing = try ActivityReport.load(root: root, period: dailyPeriod),
                !existing.preview,
                existing.material == expectedMaterial,
@@ -600,12 +611,13 @@ public struct ReportGenerator: Sendable {
 
     private func fillMemoryDependencies(
         period: ReportPeriod,
-        sealedSegments: [String: MemoryGenerator.SegmentOrder]
+        sealedSegments: [String: MemoryGenerator.SegmentOrder],
+        retention: CollectorConfig.Retention?, now: Date
     ) throws -> Set<String> {
         let memoriesDir = root.appendingPathComponent("memories")
         let generator = MemoryGenerator(rootDirectory: root, memoriesDirectory: memoriesDir, client: client)
         let segments = generator.orderedSegments(reusing: sealedSegments)
-            .filter { period.contains($0.firstEventAt) }
+            .filter { period.contains($0.firstEventAt) && (retention?.keepsMemory($0, now: now) ?? true) }
         func needsMemory(_ id: String) -> Bool {
             let fileURL = memoriesDir.appendingPathComponent(MemoryWriter.fileName(segmentID: id))
             return !MemoryGenerator.hasUsableMemory(at: fileURL)
@@ -699,10 +711,11 @@ public struct ReportGenerator: Sendable {
     ) throws -> Int {
         let memoriesDir = root.appendingPathComponent("memories")
         let entries = MemoryIndex.load(from: memoriesDir).entries.filter { $0.granularity == "10min" }
+        let retention = try CollectorConfig.load(rootDirectory: root).retention
         let orderedSegments = MemoryGenerator(rootDirectory: root, memoriesDirectory: memoriesDir)
-            .orderedSegments()
-        let dates = entries.map(\.startedAt) + orderedSegments.map(\.firstEventAt)
+            .orderedSegments().filter { retention.keepsMemory($0, now: now) }
         let sealedSegments = Dictionary(uniqueKeysWithValues: orderedSegments.map { ($0.segmentID, $0) })
+        let dates = entries.map(\.startedAt) + orderedSegments.map(\.firstEventAt)
         let timeZone = TimeZone.current
         var generated = 0
         var failures: [String] = []
@@ -715,14 +728,14 @@ public struct ReportGenerator: Sendable {
             for start in periods {
                 if count >= limit { break }
                 let period = ReportPeriod(kind: kind, date: start, timeZone: timeZone)
-                guard period.end <= now else { continue }
+                guard period.end <= now, retention.keeps(period, now: now) else { continue }
                 let before = try ActivityReport.load(root: root, period: period)?.generatedAt
                 do {
                     let report = try generate(
                         period: period,
                         now: now,
                         fillDailyDependencies: false,
-                        sealedSegments: sealedSegments
+                        sealedSegments: sealedSegments, retention: retention
                     )
                     if before != report.generatedAt {
                         count += 1
@@ -741,7 +754,7 @@ public struct ReportGenerator: Sendable {
             }
         }
 
-        try ActivityExport.refresh(root: root)
+        try ActivityExport.refresh(root: root, now: now)
         if missingModelKey {
             failures.append(ReportError.offlineModelHint)
         }

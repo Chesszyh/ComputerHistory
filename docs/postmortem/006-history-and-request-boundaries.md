@@ -13,3 +13,9 @@
 - 先按事件时间裁剪，再沿段号、记忆文件名和报告期间失效派生数据。损坏行阻止重写。见 [HistoryIntegrityTests](../../Tests/ComputerHistoryCoreTests/HistoryIntegrityTests.swift)。
 - 在发送前核对材料类型与外发配置，在同一台账锁内检查并登记请求，解锁后联网。见 [外发与并发测试](../../Tests/ComputerHistoryCoreTests/OutboundPrivacyAndBackupClearTests.swift)。
 - [命令行回归](../../scripts/test-history-integrity.py) 使用临时目录和回环模拟服务，同时断言删除范围、零请求、重试统计和预算拦截。
+
+## 后台任务与局部清除
+
+报告请求可能在清除之后返回并重写台账。生成和备份持有共享锁，清除须先取得独占锁。清除时从段号推导已过期的记忆文件名，同时清理关联的回收站、恢复快照、编辑、置顶和纠错。自动补齐记忆、报告和导出遵守对应的保留期限。仅元数据模式在调度时选择本地叙述，跳过需要正文的模型提炼。
+
+命令行回归在模拟服务收到请求后挂起响应，检查此时清除失败且保留原文件。释放响应后重试，确认报告、请求和检索结果均已清除。

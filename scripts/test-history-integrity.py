@@ -1,6 +1,7 @@
 """使用隔离目录验证清除范围、删除状态、字面检索与保留期限。"""
 import http.server
 import threading
+import uuid
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
@@ -67,20 +68,65 @@ with tempfile.TemporaryDirectory() as directory:
     write(root, "config.json", {"retention": {"memoriesMaxAgeDays": 1, "maxAgeDays": 30}})
     run(root, "memorize", "--no-model", "--limit", "6")
     memory = next((root / "memories").glob("*.md"))
+    request = write(root, "requests/test.json", dict(id="test", startedAt=iso, model="mock", endpoint="local",
+                    task="narrative", sources=[memory.name], status="success", system="fixture", input="OldSource"))
     run(root, "prune")
     assert not memory.exists() and any(folder.glob("events.jsonl*"))
     run(root, "memorize", "--no-model", "--limit", "6", "--recent-first")
-    assert not memory.exists()
+    run(root, "report", "--no-model")
+    assert not memory.exists() and request.exists()
     run(root, "memorize", "--no-model", "--limit", "6", "--overwrite")
     assert memory.exists()
+    write(root, "config.json", {"retention": {"reportsMaxAgeDays": 1}})
+    run(root, "report", "--no-model")
+    assert not list(root.glob("reports/daily/*.json")) and not list(root.glob("exports/activities/*.md"))
+    run(root, "report", "--no-model", "--day", start.astimezone().date().isoformat())
+    assert list(root.glob("reports/daily/*.json"))
+    memory.unlink()
+    run(root, "clear", "--app", "demo.A", "--from", iso, "--to", iso, "--yes")
+    assert not request.exists()
 
 print("PASS: scoped clear, deletion overlays, literal search, nanosecond stamps and retention-aware backfill")
+
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    date = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=2)
+    moment = date.strftime("%Y-%m-%dT%H:%M:%SZ")
+    memory = write(root, "memories/" + date.strftime("%Y-%m-%dT%H-%M-%SZ") + "-abcd-10min-memory-summary.md",
+                   "---\\ntitle: Test\\ngeneration: model\\napplications: []\\n---\\n## Memory summary\\n### 本次活动\\nSyntheticBody\\n")
+    write(root, "summary.json", dict(outboundPrivacyLevel="metadata_only"))
+    write(root, "model.json", dict(baseURL="http://127.0.0.1:9/v1", model="mock", requiresAPIKey=False))
+    run(root, "narrative", "--recent")
+    assert json.loads((root / "narrative.json").read_text())["items"]
+    assert "跳过" in run(root, "memory-consolidate", "--extract", "--sleep")
+    assert not list(root.glob("requests/*.json"))
+    item = dict(id="restored", title="RestoredTitle", summary="PrivateWords", timestamp=moment, apps=["Fixture"],
+                memoryFiles=[memory.as_uri()], coveredCount=1, endTimestamp=moment, isNarrative=True, isAway=False)
+    trash = write(root, "timeline-deletions.json", dict(ids=["narrative:removed"], restoredItems=[item],
+                  records=[dict(item=dict(item, id="removed"))]))
+    edit = dict(title="Fixture", summary="EditedBody")
+    edits = write(root, "timeline-edits.json", dict(entries={"activity:" + memory.name + "#1": edit, "other": edit}))
+    reference = dict(memory=memory.name, revision="sample", fragment=1)
+    corrections = write(root, "timeline-corrections.json", dict(entries=[
+        dict(id=str(uuid.uuid4()), action="split", groups=[[reference]])]))
+    assert "PrivateWords" in run(root, "search", "--query", "PrivateWords")
+    run(root, "clear", "--scope", "10m", "--yes")
+    assert "PrivateWords" not in run(root, "search", "--query", "PrivateWords")
+    assert "PrivateWords" not in trash.read_text()
+    assert json.loads(edits.read_text())["entries"] == {"other": edit}
+    assert not json.loads(corrections.read_text())["entries"]
+
+print("PASS: local narrative, extraction skip, scoped removal of restored and deleted snapshots, edits and corrections")
 
 
 class MockModel(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.calls.append(request["messages"])
+        if self.server.waiting:
+            self.server.seen.set()
+            self.server.resume.wait(15)
         usage = dict(prompt_tokens=100, completion_tokens=30, total_tokens=130)
         if self.server.foreign:
             usage.update(cost=2, cost_currency="USD")
@@ -100,8 +146,9 @@ with http.server.HTTPServer(("127.0.0.1", 0), MockModel) as server:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        for case in ("metadata", "invalid", "preview", "foreign", "retry"):
+        for case in ("metadata", "invalid", "preview", "foreign", "retry", "inflight"):
             server.calls = []
+            server.waiting = case == "inflight"
             server.retry = case == "retry"
             server.foreign = case == "foreign"
             with tempfile.TemporaryDirectory() as directory:
@@ -123,6 +170,23 @@ with http.server.HTTPServer(("127.0.0.1", 0), MockModel) as server:
                 if case == "invalid":
                     write(root, "config.json", dict(redaction=dict(customRules=["SyntheticBody", "["])))
                 args = ["report", "--day", "2020-01-01", "--overwrite"]
+                if server.waiting:
+                    server.seen, server.resume = threading.Event(), threading.Event()
+                    with subprocess.Popen([binary, *args, "--out", root]) as report:
+                        try:
+                            assert server.seen.wait(10)
+                            run(root, "clear", "--scope", "all", "--yes", success=False)
+                            assert list(root.glob("memories/*.md"))
+                            server.resume.set()
+                            assert report.wait(timeout=10) == 0
+                        finally:
+                            server.resume.set()
+                            if report.poll() is None:
+                                report.kill()
+                    run(root, "clear", "--scope", "all", "--yes")
+                    assert not list(root.glob("requests/*.json")) and not (root / "reports").exists()
+                    assert "SyntheticBody" not in run(root, "search", "--query", "SyntheticBody")
+                    continue
                 run(root, *args, success=case != "invalid")
                 if case in ("metadata", "invalid"):
                     assert not server.calls

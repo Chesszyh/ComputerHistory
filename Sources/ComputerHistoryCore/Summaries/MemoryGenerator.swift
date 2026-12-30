@@ -228,12 +228,10 @@ public struct MemoryGenerator: Sendable {
                                 since: Date? = nil, recentFirst: Bool = false) -> [Outcome] {
         var outcomes: [Outcome] = []
         // 前驱只从已经遍历的段选择，避免重写或补洞时引用自身和未来记录。
-        let days = recentFirst && !overwrite
-            ? (try? CollectorConfig.load(rootDirectory: rootDirectory).retention.memoriesMaxAgeDays) ?? 0 : 0
-        let cutoff = Date().addingTimeInterval(-Double(days) * 86_400)
-        let ordered = orderedSegments().filter {
-            days == 0 || (SegmentClock.date(fromSegmentID: $0.segmentID) ?? $0.firstEventAt) >= cutoff
-        }
+        let retention = recentFirst && !overwrite
+            ? try? CollectorConfig.load(rootDirectory: rootDirectory).retention : nil
+        let now = Date()
+        let ordered = orderedSegments().filter { retention?.keepsMemory($0, now: now) ?? true }
         var previous: String?
         let selected: Set<String>?
         if recentFirst, let limit {

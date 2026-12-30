@@ -294,3 +294,17 @@ public enum DataRetentionPruner {
         }
     }
 }
+
+extension CollectorConfig.Retention {
+    func keepsMemory(_ segment: MemoryGenerator.SegmentOrder, now: Date) -> Bool {
+        guard memoriesMaxAgeDays > 0 else { return true }
+        let start = SegmentClock.date(fromSegmentID: segment.segmentID) ?? segment.firstEventAt
+        return start >= now.addingTimeInterval(-Double(memoriesMaxAgeDays) * 86_400)
+    }
+
+    func keeps(_ period: ReportPeriod, now: Date) -> Bool {
+        guard reportsMaxAgeDays > 0 else { return true }
+        let lastDay = period.calendar.date(byAdding: .day, value: -1, to: period.end) ?? period.start
+        return lastDay >= now.addingTimeInterval(-Double(reportsMaxAgeDays) * 86_400)
+    }
+}

@@ -242,7 +242,7 @@ enum SummaryCommands {
 
         let memories = cli.value(of: "--memories").map { URL(fileURLWithPath: $0) }
             ?? root.appendingPathComponent("memories")
-        let client = agentBackend == nil ? resolveOptionalModelClient(cli: cli, root: root) : nil
+        let client = agentBackend == nil ? resolveOptionalModelClient(cli: cli, root: root, acceptsMetadata: true) : nil
 
         do {
             try EventArchive.archiveCompleted(root: root)
@@ -456,11 +456,12 @@ enum SummaryCommands {
         }
     }
 
-    private static func resolveOptionalModelClient(cli: CLIArguments, root: URL) -> DeepSeekClient? {
+    private static func resolveOptionalModelClient(cli: CLIArguments, root: URL,
+                                                   acceptsMetadata: Bool = false) -> DeepSeekClient? {
         guard !cli.has("--no-model") else { return nil }
         do {
             let privacyLevel = try SummarySettings.load(root: root).outboundPrivacyLevel
-            if privacyLevel == .localOnly { return nil }
+            if !privacyLevel.permitsBody && !(acceptsMetadata && privacyLevel == .metadataOnly) { return nil }
             return try DeepSeekClient.fromEnvironment(rootDirectory: root)
         } catch DeepSeekClient.ClientError.missingAPIKey {
             if FileManager.default.fileExists(atPath: root.appendingPathComponent("model.json").path) {

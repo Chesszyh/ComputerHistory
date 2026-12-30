@@ -123,6 +123,8 @@ python3 scripts/publish-release.py --run-id <完整CI编号> --output .build/rel
 bash scripts/test-menubar-panel.sh scripts/test-menubar-reports.swift
 ```
 
+`test-history-integrity.py` 在两种构建的集成测试中使用合成材料和回环服务，验证局部清除、并发生成、保留期限、仅元数据降级、检索和预算。
+
 `test-reports.py` 使用本地模拟模型和临时 Git 远端，验证日报／周报、分批续跑、失败保留、导出范围及私有备份的启停、失败和远端提交确认。
 
 `test-behavior-rollup.py` 使用临时事件段验证并发追加、尾行修复、损坏退出码，以及关闭模型或暂停总结时的监督调度。可独立运行 `python3 scripts/test-behavior-rollup.py <测试用 CLI>`。
