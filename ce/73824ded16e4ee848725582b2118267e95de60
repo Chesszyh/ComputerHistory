@@ -1,0 +1,43 @@
+docs/postmortem/006-history-and-request-boundaries.md
+  s_2157df169ac7ec::t_87dbf919154291 16-21
+CONTRIBUTING.md
+  s_2157df169ac7ec::t_87dbf919154291 126-127
+scripts/test-integration.py
+  s_2157df169ac7ec::t_41a69f07979771 11
+Sources/ComputerHistoryCore/Summaries/MemoryGenerator.swift
+  s_2157df169ac7ec::t_177357076127c1 231-234
+Sources/computer-history/SummaryCommands.swift
+  s_2157df169ac7ec::t_7fb8b97e5f3291 245,459-460,464
+docs/collector.md
+  s_2157df169ac7ec::t_87dbf919154291 234,451
+Sources/ComputerHistoryCore/Summaries/ActivityReport.swift
+  s_2157df169ac7ec::t_177357076127c1 219-220,229,243-245,714,716,718,731,757
+  s_2157df169ac7ec::t_41a69f07979771 285,295-296,306-307,329,431,441-444,614-615,620,738
+docs/privacy.md
+  s_2157df169ac7ec::t_87dbf919154291 61
+scripts/test-history-integrity.py
+  s_2157df169ac7ec::t_89fe04c5c859b7 4,71-72,76-77,80-87,92-122,127-129,149,151,173-189
+Sources/ComputerHistoryCore/Storage/DataRetentionPruner.swift
+  s_2157df169ac7ec::t_177357076127c1 297-310
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ce73824ded16e4ee848725582b2118267e95de60",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_2157df169ac7ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c2ca-8078-7273-9b05-d17fc82defd2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
