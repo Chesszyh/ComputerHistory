@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## 0.9.1 - 2026-12-30
+
+- Block clears while history generation is active. Remove related restored snapshots and edits, respect retention during automatic reports and exports, and use local narratives in metadata-only mode.
 - Protect unrelated history during scoped clears, preserve damaged inputs and atomically replace pruned behavior archives.
 - Enforce outbound privacy across model tasks, keep consolidation previews local and read-only, and apply retention to automatic backfill and report caches.
 - Reserve request slots under the ledger lock, account for retries and foreign-currency charges, and refresh literal substring searches after timeline edits.
