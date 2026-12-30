@@ -142,6 +142,12 @@ public struct TimelineEdits: Codable, Equatable, Sendable {
         try save(root: root)
     }
 
+    mutating func removeSources(_ matches: (String) -> Bool) {
+        entries = entries.filter { !matches($0.key) && !($0.value.revisions?.keys.contains(where: matches) ?? false) }
+        taskTitles = taskTitles?.filter { !matches($0.key) }
+        pins = pins?.filter { !matches($0.value) }
+    }
+
     public func save(root: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

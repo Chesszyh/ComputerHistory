@@ -65,6 +65,11 @@ public enum HistoryClearer {
         calendar.timeZone = timeZone
         let range = scope.interval(now: now, calendar: calendar)
         var report = HistoryClearReport()
+        guard let lock = GenerationLock.history(root: root, clearing: true) else {
+            report.failures.append("无法独占历史目录，未清除任何数据。请在生成或备份完成后重试。")
+            return report
+        }
+        defer { lock.release() }
         var affectedSegmentIDs = Set<String>()
         var affectedDays = Set<String>()
 
@@ -77,6 +82,7 @@ public enum HistoryClearer {
             affectedDays: &affectedDays,
             report: &report
         )
+        affectedSegmentIDs.formUnion(affectedSegmentIDs.map { MemoryWriter.fileName(segmentID: $0) })
         clearMemories(
             root: root,
             scope: scope,
@@ -95,6 +101,12 @@ public enum HistoryClearer {
             affectedDays: &affectedDays,
             report: &report
         )
+        if scope != .all {
+            do {
+                try clearOverlays(root: root, scope: scope, interval: range, sources: &affectedSegmentIDs,
+                    days: &affectedDays, timeZone: timeZone)
+            } catch { report.failures.append("清除时间线编辑与回收站失败：\(error)") }
+        }
         let periods = Set(affectedDays.flatMap { day -> [String] in
             guard let date = try? ReportPeriod.parseDay(day, timeZone: timeZone) else { return [] }
             return ReportKind.allCases.map { ReportPeriod(kind: $0, date: date, timeZone: timeZone).id }
@@ -318,19 +330,19 @@ public enum HistoryClearer {
         let before = narrative.items.count
         narrative.items.removeAll { item in
             let itemDay = DateFormatting.day(item.timestamp, timeZone: calendar.timeZone)
-            if !sources.isDisjoint(with: item.sourceMemories) {
-                sources.insert(item.id)
-                affectedDays.insert(itemDay)
-                return true
-            }
             let inside = item.timestamp >= range.start && item.timestamp <= range.end
+            let matches: Bool
             if case .applicationSession(let bundleID, _, _) = scope {
-                let hit = inside && item.apps.contains { $0 == bundleID }
-                if hit { affectedDays.insert(itemDay) }
-                return hit
+                matches = inside && item.apps.contains(bundleID)
+            } else {
+                matches = inside
             }
-            if inside { affectedDays.insert(itemDay) }
-            return inside
+            guard matches || !sources.isDisjoint(with: item.sourceMemories) else { return false }
+            sources.insert(item.id)
+            sources.formUnion(item.previousIDs ?? [])
+            if let task = item.taskID { sources.insert(task) }
+            affectedDays.insert(itemDay)
+            return true
         }
         let removedCount = before - narrative.items.count
         guard removedCount > 0 else { return }

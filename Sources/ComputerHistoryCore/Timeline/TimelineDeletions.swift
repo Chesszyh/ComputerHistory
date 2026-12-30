@@ -29,7 +29,7 @@ public struct TimelineDeletions: Codable, Sendable, Equatable {
         return try EventStreamJSON.makeDecoder(acceptingLegacyNumericDates: true).decode(Self.self, from: Data(contentsOf: url))
     }
 
-    private func save(root: URL) throws {
+    func save(root: URL) throws {
         let encoder = EventStreamJSON.makeEncoder(preservingSubseconds: true)
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

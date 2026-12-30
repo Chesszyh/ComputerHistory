@@ -17,7 +17,7 @@ public final class ProcessLock {
     ///
     /// - Returns: 获取成功返回实例；已被其他进程持有时返回 nil。调用方应据此
     ///   跳过本次执行而不是排队——生成任务错过一轮没有损失，堆积反而更慢。
-    public init?(url: URL) {
+    public init?(url: URL, shared: Bool = false) {
         self.url = url
         try? FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -25,11 +25,12 @@ public final class ProcessLock {
         let descriptor = open(url.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { return nil }
         // LOCK_NB：拿不到就立刻返回，不阻塞——阻塞会让监督循环卡住。
-        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+        guard flock(descriptor, (shared ? LOCK_SH : LOCK_EX) | LOCK_NB) == 0 else {
             close(descriptor)
             return nil
         }
         self.fd = descriptor
+        if shared { return }
 
         // 写入持有者信息，便于排查「谁卡住了」。
         let info = "pid \(getpid())\n"
@@ -49,6 +50,11 @@ public final class ProcessLock {
 
 /// 生成任务共用的锁路径。
 public enum GenerationLock {
+    // 生成可并行，但清除必须独占从读入材料到最后一次写回的整个区间。
+    public static func history(root: URL, clearing: Bool = false) -> ProcessLock? {
+        ProcessLock(url: lockURL("history", root: root), shared: !clearing)
+    }
+
     /// 记忆生成与叙述生成分开加锁：两者写不同的文件，可以并行；
     /// 但同一类任务不得并发。
     public static func memorize(root: URL) -> ProcessLock? {

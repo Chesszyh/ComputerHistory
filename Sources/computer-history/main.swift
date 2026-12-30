@@ -6,6 +6,15 @@ import Foundation
 
 let cli = CLIArguments()
 
+func generatingHistory(_ action: (CLIArguments) -> Never) -> Never {
+    guard let lock = GenerationLock.history(root: cli.outputRoot()) else {
+        warn("无法取得历史生成锁，请在清除完成后重试。")
+        exit(1)
+    }
+    defer { lock.release() }
+    action(cli)
+}
+
 if cli.isEmpty || cli.has("--help") || cli.has("-h") {
     printUsage()
     exit(0)
@@ -54,10 +63,11 @@ if cli.firstCommand == "diagnose" {
     MaintenanceCommands.runDiagnose(cli: cli)
 }
 if cli.firstCommand == "memory-consolidate" {
-    SummaryCommands.runMemoryConsolidate(cli: cli)
+    if cli.has("--dry-run") { SummaryCommands.runMemoryConsolidate(cli: cli) }
+    generatingHistory(SummaryCommands.runMemoryConsolidate)
 }
 if cli.firstCommand == "memories-longterm" {
-    SummaryCommands.runLongTermMemories(cli: cli)
+    generatingHistory(SummaryCommands.runLongTermMemories)
 }
 if cli.firstCommand == "pause" {
     MaintenanceCommands.runPause(cli: cli)
@@ -96,22 +106,22 @@ if cli.has("model-key") {
     MaintenanceCommands.runModelKey(cli: cli)
 }
 if cli.has("report") || cli.has("export") {
-    SummaryCommands.runReportOrExport(cli: cli)
+    generatingHistory(SummaryCommands.runReportOrExport)
 }
 if cli.has("backup") {
-    MaintenanceCommands.runBackup(cli: cli)
+    generatingHistory(MaintenanceCommands.runBackup)
 }
 if cli.firstCommand == "prune" {
     MaintenanceCommands.runPrune(cli: cli)
 }
 if cli.has("narrative") {
-    SummaryCommands.runNarrative(cli: cli)
+    generatingHistory(SummaryCommands.runNarrative)
 }
 if cli.has("segments") {
     SummaryCommands.runSegments(cli: cli)
 }
 if cli.has("memorize") {
-    SummaryCommands.runMemorize(cli: cli)
+    generatingHistory(SummaryCommands.runMemorize)
 }
 if cli.has("supervise") {
     SuperviseCommand.run(cli: cli, inheritedLogFlags: inheritedLogFlags)
