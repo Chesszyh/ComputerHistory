@@ -1,0 +1,35 @@
+Sources/ComputerHistoryCore/Timeline/TimelineEdits.swift
+  s_2157df169ac7ec::t_7fb8b97e5f3291 145-150
+Sources/ComputerHistoryCore/Collection/ProcessLock.swift
+  s_2157df169ac7ec::t_7fb8b97e5f3291 20,28,33,53-57
+Sources/ComputerHistoryCore/Storage/HistoryClearer.swift
+  s_2157df169ac7ec::t_7fb8b97e5f3291 68-72,85,104-109,334,336-338,340-345
+Sources/computer-history/main.swift
+  s_2157df169ac7ec::t_7fb8b97e5f3291 9-17,67,70,109,112,118,124
+  s_2157df169ac7ec::t_41a69f07979771 66
+Sources/ComputerHistoryCore/Storage/HistoryClearer+Timeline.swift
+  s_2157df169ac7ec::t_177357076127c1 1-54
+Sources/ComputerHistoryCore/Timeline/TimelineDeletions.swift
+  s_2157df169ac7ec::t_7fb8b97e5f3291 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6ad0b9bcec223fd3da9b89fc5c6cccf8a068666a",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_2157df169ac7ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c2ca-8078-7273-9b05-d17fc82defd2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
