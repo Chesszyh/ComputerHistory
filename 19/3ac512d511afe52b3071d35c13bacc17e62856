@@ -1,0 +1,26 @@
+Sources/computer-history/main.swift
+  s_2157df169ac7ec::t_2f30688cec5dd5 14-18
+docs/postmortem/006-history-and-request-boundaries.md
+  s_2157df169ac7ec::t_3a29c9065844f5 22-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "193ac512d511afe52b3071d35c13bacc17e62856",
+  "prompts": {},
+  "humans": {
+    "h_a0b60935de1168": {
+      "author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_2157df169ac7ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c2ca-8078-7273-9b05-d17fc82defd2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Chesszyh <chesszyh987@gmail.com>"
+    }
+  }
+}
