@@ -11,7 +11,11 @@ func generatingHistory(_ action: (CLIArguments) -> Never) -> Never {
         warn("无法取得历史生成锁，请在清除完成后重试。")
         exit(1)
     }
-    defer { lock.release() }
+    // 命令以 exit 结束，不能依赖 Never 调用后的栈清理维持锁的生命周期。
+    guard atexit_b({ lock.release() }) == 0 else {
+        warn("无法注册历史生成锁的退出清理，已取消生成。")
+        exit(1)
+    }
     action(cli)
 }
 
